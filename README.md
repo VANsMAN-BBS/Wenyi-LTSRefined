@@ -152,20 +152,6 @@ Wenyi is a personal project created to help bring books and long-form writing ac
   </tr>
 </table>
 
-## Star history
-
-<div align="center">
-
-<a href="https://star-history.dera.page/#BigDawnGhost/wenyi&type=date&legend=top-left">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://star-history.dera.page/svg?repos=BigDawnGhost/wenyi&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://star-history.dera.page/svg?repos=BigDawnGhost/wenyi&type=date&legend=top-left" />
-   <img alt="Star History Chart" src="https://star-history.dera.page/svg?repos=BigDawnGhost/wenyi&type=date&legend=top-left" />
- </picture>
-</a>
-
-</div>
-
 ## License
 
 Wenyi's own code is licensed under the [GNU General Public License v3.0](LICENSE) (`GPL-3.0-only`). Third-party components keep their own licenses; see the [notices for Rust dependencies](packages/core/THIRD_PARTY_NOTICES.md) in the Core native extension.
