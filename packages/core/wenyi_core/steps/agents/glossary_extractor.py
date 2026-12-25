@@ -13,6 +13,7 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from ...config import Config
+from ...errors import WenyiError
 from ...glossary import rendering
 from ...glossary.store import (
     TYPE_TERM,
@@ -44,6 +45,12 @@ def _text(value: object, default: str = "") -> str:
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         return str(value)
     return default
+
+
+class GlossaryExtractionError(WenyiError):
+    """The glossary response was structurally invalid or could not be trusted."""
+
+    code = "glossary_extraction_invalid_response"
 
 
 @dataclass(frozen=True)
@@ -115,9 +122,17 @@ class GlossaryExtractor(Agent):
         def local_reference(spelling: str) -> bool:
             return self.src.split("-")[0] == "en" and bool(_POSSESSIVE_KIN.fullmatch(spelling))
 
-        raw = self._ask_json(system, user, operation="glossary.extract", key="terms", default=[])
+        response = self.client.complete(
+            [
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+            operation="glossary.extract",
+            json_mode=True,
+        )
+        items = self._parse_terms(response)
         terms: list[GlossaryTerm] = []
-        for d in self.dict_items(raw, operation="glossary.extract", field="terms"):
+        for d in items:
             source = _text(d.get("source"))
             target = _text(d.get("target"))
             if not source or not target:
@@ -146,6 +161,39 @@ class GlossaryExtractor(Agent):
                 )
             )
         return terms
+
+    @staticmethod
+    def _parse_terms(response: str) -> list[dict[str, Any]]:
+        """Parse a glossary response strictly; valid empty results remain successful.
+
+        Provider and JSON parse errors propagate as their original typed exceptions.
+        Structurally ambiguous repairs and malformed term collections raise
+        ``GlossaryExtractionError`` instead of being converted into an empty extraction.
+        """
+        parsed = parse_json_result(response)
+        if not parsed.safe_for_complete_payload:
+            raise GlossaryExtractionError(
+                "Glossary extraction JSON required structural repair; result is unconfirmed",
+                code="glossary_extraction_unconfirmed",
+            )
+        value = parsed.value
+        if isinstance(value, dict):
+            if not value:
+                # Backward-compatible empty object: no terms were reported, and no
+                # malformed field was present to make the result ambiguous.
+                return []
+            if "terms" not in value:
+                raise GlossaryExtractionError("Glossary extraction response is missing terms")
+            raw = value["terms"]
+        elif isinstance(value, list):
+            raw = value
+        else:
+            raise GlossaryExtractionError("Glossary extraction response must be an object or array")
+        if not isinstance(raw, list):
+            raise GlossaryExtractionError("Glossary extraction terms must be an array")
+        if any(not isinstance(item, dict) for item in raw):
+            raise GlossaryExtractionError("Glossary extraction terms must contain objects")
+        return raw
 
     @staticmethod
     def _first_occurrences(

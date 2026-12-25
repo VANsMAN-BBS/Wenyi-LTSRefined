@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import threading
 import time
 from collections import OrderedDict
@@ -34,6 +35,12 @@ from .local_backend import LocalBackend, ProjectLocationUnavailable
 
 log = logging.getLogger(__name__)
 _T = TypeVar("_T")
+# Global Desktop workflow execution cap. Exports keep their separate bounded queue
+# (128 admitted / 2 consumers). Each active workflow owns a writer thread or
+# process and SQLite connections, so admission is intentionally bounded.
+DEFAULT_MAX_WORKFLOWS = 8
+MAX_WORKFLOWS_LIMIT = 32
+MAX_WORKFLOWS_ENV = "WENYI_DESKTOP_MAX_WORKFLOWS"
 TASK_NAMES = frozenset(
     {
         "run_parse",
@@ -43,6 +50,23 @@ TASK_NAMES = frozenset(
         "run_export",
     }
 )
+
+
+def _resolve_workflow_limit(value: int | None) -> int:
+    """Resolve the global workflow cap and reject invalid configuration."""
+    if value is None:
+        raw = os.environ.get(MAX_WORKFLOWS_ENV, "").strip()
+        if not raw:
+            return DEFAULT_MAX_WORKFLOWS
+        try:
+            value = int(raw)
+        except ValueError as error:
+            raise ValueError(
+                f"{MAX_WORKFLOWS_ENV} must be an integer between 1 and {MAX_WORKFLOWS_LIMIT}"
+            ) from error
+    if isinstance(value, bool) or not 1 <= value <= MAX_WORKFLOWS_LIMIT:
+        raise ValueError(f"max_workflows must be between 1 and {MAX_WORKFLOWS_LIMIT}")
+    return value
 
 
 class WorkspaceLock:
@@ -200,11 +224,18 @@ class LocalRuntime:
     """Supervise independent workflows and bounded exports until their writers exit."""
 
     def __init__(
-        self, backend: LocalBackend, context: BackendContext, *, diagnostics: Reporter | None = None
+        self,
+        backend: LocalBackend,
+        context: BackendContext,
+        *,
+        diagnostics: Reporter | None = None,
+        max_workflows: int | None = None,
     ):
         self.backend = backend
         self.context = context
         self.diagnostics = diagnostics
+        self.max_workflows = _resolve_workflow_limit(max_workflows)
+        self._workflow_slots = asyncio.Semaphore(self.max_workflows)
         self.lock = WorkspaceLock(backend.workspace)
         self.hub = ProgressHub(backend, asyncio.get_running_loop())
         self.export_queue: asyncio.Queue[tuple[str, dict, str] | None] = asyncio.Queue(maxsize=128)
@@ -419,25 +450,46 @@ class LocalRuntime:
                     )
                 )
                 return
-            task = asyncio.create_task(self._run_observed(name, values, run_id))
-            self._active[run_id] = task
             try:
-                await asyncio.wait_for(asyncio.shield(task), timeout=timeout)
-            except asyncio.TimeoutError:
-                await _await_owned(
-                    asyncio.create_task(self._stop_job(task, name, values, run_id, timed_out=True))
-                )
+                await self._workflow_slots.acquire()
             except asyncio.CancelledError:
-                await drain(asyncio.create_task(self._stop_job(task, name, values, run_id)))
-                if not self._stopping.is_set():
-                    raise
-            except Exception:
-                # Task adapters already persist a user-visible failure and its event.
-                log.exception("Desktop task failed")
+                await drain(
+                    asyncio.create_task(
+                        asyncio.to_thread(self._interrupt, run_id, "Desktop task stopped.")
+                    )
+                )
+                raise
+            try:
+                if not self.accepting:
+                    await _await_owned(
+                        asyncio.create_task(
+                            asyncio.to_thread(self._interrupt, run_id, "Desktop is shutting down.")
+                        )
+                    )
+                    return
+                task = asyncio.create_task(self._run_observed(name, values, run_id))
+                self._active[run_id] = task
+                try:
+                    await asyncio.wait_for(asyncio.shield(task), timeout=timeout)
+                except asyncio.TimeoutError:
+                    await _await_owned(
+                        asyncio.create_task(
+                            self._stop_job(task, name, values, run_id, timed_out=True)
+                        )
+                    )
+                except asyncio.CancelledError:
+                    await drain(asyncio.create_task(self._stop_job(task, name, values, run_id)))
+                    if not self._stopping.is_set():
+                        raise
+                except Exception:
+                    # Task adapters already persist a user-visible failure and its event.
+                    log.exception("Desktop task failed")
+            finally:
+                finished = self._active.pop(run_id, None)
+                if finished is not None:
+                    self._cancelling.discard(finished)
+                self._workflow_slots.release()
         finally:
-            finished = self._active.pop(run_id, None)
-            if finished is not None:
-                self._cancelling.discard(finished)
             self._submitted.discard(run_id)
 
     async def _stop_job(

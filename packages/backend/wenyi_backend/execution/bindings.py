@@ -128,4 +128,7 @@ def export_dependencies(context: BackendContext) -> ExportDependencies:
         storage_for=context.storage_for,
         render=render,
         exports=context.exports,
+        private_dir=lambda request: str(
+            Path(services.exports_dir(request.project_id)) / str(request.export_id)
+        ),
     )

@@ -264,12 +264,15 @@ class Orchestrator:
                     progress=progress,
                 )
 
-            if "translate" in steps:
-                store = self.run(input_path, progress=progress)
-            else:
-                store = self._preparation.prepare(input_path, progress=progress)
-                self._preparation.activate(store)
+            # Hold one continuous book lock across translation and the remaining requested
+            # steps. Releasing between steps lets another writer commit in the gap and
+            # makes a later step operate on a different snapshot than admission promised.
+            store = self._preparation.prepare(input_path, progress=progress)
             with store.lock():
+                if "translate" in steps:
+                    self._run_locked(store, only_chapter=None, progress=progress)
+                else:
+                    self._preparation.activate(store)
                 return self._finish_steps_locked(
                     store,
                     input_path=input_path,

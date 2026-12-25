@@ -23,6 +23,7 @@ from wenyi_core.models import Chapter, GlossaryTerm, Segment
 from wenyi_core.models.contexts import annotation_contexts_for_segments
 from wenyi_core.storage import STATUS_DONE, Storage
 from wenyi_core.storage.chapter_reading import ChapterSnapshotReader, read_chapters
+from wenyi_core.storage.optimistic import chapter_digest, save_chapter_if_unchanged
 from wenyi_core.text.tokens import render_recent_translations
 
 from ..annotate.docx_styles import DocxStyleService
@@ -72,6 +73,7 @@ class _ChapterRun:
     noted: set[str] = field(default_factory=set)
     terms: list[GlossaryTerm] = field(default_factory=list)
     terms_changed: bool = False
+    base_digest: str = ""
 
     def report(self, phase: str = "") -> None:
         """Prefer the title so internal chapter numbering cannot contradict the book."""
@@ -297,6 +299,7 @@ class TranslationService:
             progress=progress,
             done=done,
             total=total,
+            base_digest=chapter_digest(chapter),
         )
         # On resume, replace the preparation label before restoring terms or calling the model.
         run.report()
@@ -327,7 +330,7 @@ class TranslationService:
     def _resume_batch(self, run: _ChapterRun, start: int, batch: list[Segment]) -> None:
         """Reuse saved targets, catching up on alignment and terms an interruption skipped."""
         store, ci = run.store, run.chapter.index
-        self._align_batch_context(store, run.chapter, run.segments, start, len(batch))
+        self._align_batch_context(run, start, len(batch))
         key = store.batch_glossary_key(start, len(batch))
         if key in run.extracted or (
             run.policy is not None
@@ -369,7 +372,7 @@ class TranslationService:
         store, ci = run.store, run.chapter.index
         plan = self._plan_batch(run, start, batch)
         batch = self._save_batch(run, plan, batch)
-        self._align_batch_context(store, run.chapter, run.segments, start, len(batch))
+        self._align_batch_context(run, start, len(batch))
         store.log_event(
             "batch_translated",
             chapter=ci,
@@ -441,7 +444,7 @@ class TranslationService:
             for segment, target, before_polish in zip(batch, targets, before):
                 segment.target = target
                 segment.target_before_polish = before_polish
-            store.save_chapter(run.chapter)
+            self._commit_chapter(run)
             return batch
 
         def checkpoint_usage() -> None:
@@ -456,8 +459,16 @@ class TranslationService:
         # Precision publication reloads the chapter; later steps must use its segments.
         run.chapter = self.save_precision_batch(store, plan, result)
         run.segments = run.chapter.text_segments
+        run.base_digest = chapter_digest(run.chapter)
         self._precision.mark_published(store, result)
         return run.segments[plan.start_index : plan.start_index + len(batch)]
+
+    @staticmethod
+    def _commit_chapter(run: _ChapterRun, *, status: str | None = None) -> None:
+        """Publish the chapter image only if no newer version replaced its baseline."""
+        run.base_digest = save_chapter_if_unchanged(
+            run.store, run.chapter, run.base_digest, status=status
+        )
 
     def _finish_chapter(self, run: _ChapterRun) -> None:
         """Look for terms that need the whole chapter, then publish it as done.
@@ -479,7 +490,7 @@ class TranslationService:
         if run.notes is not None:
             run.notes.maintain(ci, 0, run.segments, exclude=run.noted)
         store.log_event("chapter_glossary_extracted", chapter=ci, summary=summary)
-        store.save_chapter_with_status(run.chapter, STATUS_DONE)
+        self._commit_chapter(run, status=STATUS_DONE)
         store.log_event(
             "chapter_done",
             chapter=ci,
@@ -487,25 +498,18 @@ class TranslationService:
             segment_count=len(run.segments),
         )
 
-    def _align_batch_context(
-        self,
-        store: Storage,
-        chapter: Chapter,
-        segments: list[Segment],
-        start: int,
-        count: int,
-    ) -> None:
-        """Align formal targets before subsequent batches derive their context.
-
-        Alignment handles touched logical paragraphs in source order, waiting for their
-        final continuation. It can also update targets from earlier batches.
-        """
+    def _align_batch_context(self, run: _ChapterRun, start: int, count: int) -> None:
+        """Align persisted annotation/style metadata for this batch under the CAS guard."""
+        chapter = run.chapter
         self._annotations.align_annotations_after_batch(
-            chapter.index, chapter, start, count, store, segments=segments
+            chapter.index, chapter, start, count, run.store, segments=run.segments
         )
         self._docx_styles.align_styles_after_batch(
-            chapter.index, chapter, start, count, store, segments=segments
+            chapter.index, chapter, start, count, run.store, segments=run.segments
         )
+        # Alignment methods update the same chapter object in memory; refresh the
+        # baseline so the next translation write compares against the latest save.
+        run.base_digest = chapter_digest(chapter)
 
     @staticmethod
     def save_precision_batch(store: Storage, plan: BatchPlan, result: BatchResult) -> Chapter:

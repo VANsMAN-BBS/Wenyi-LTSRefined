@@ -252,10 +252,15 @@ Each invocation owns an async supervisor and a
 The process opens the admitted catalog and project store and relays progress and
 diagnostics to the engine on a private pipe. Session credentials travel only in
 the private bootstrap pipe and are never persisted or passed on the command line.
-There is no Desktop workflow-count admission cap; this does not promise unlimited
-memory, processes, throughput or provider quota. Per-client limits and retry policy
-still apply, and shared credentials do not create an account-wide limiter.
-Exports retain their separate bounded queue and two consumers; telemetry is bounded.
+Desktop enforces a global workflow execution cap: **8 active workflows by default**,
+configurable with `WENYI_DESKTOP_MAX_WORKFLOWS` or the `LocalRuntime(max_workflows=...)`
+constructor argument in the range **1–32** (default 8). Additional admitted workflows
+wait in the supervisor set and start when a slot frees; if admission closes first, they
+are interrupted without entering the task adapter. This bounds simultaneous writer
+processes/threads and their SQLite connections, but does not promise unlimited memory,
+throughput or provider quota. Per-client limits and retry policy still apply, and shared
+credentials do not create an account-wide limiter. Exports retain their separate bounded
+queue (128 admitted) and two consumers; telemetry is bounded.
 
 Runtime ownership spans **accepted/pending, running and cancellation/draining** work,
 including supervisors that have not entered the task adapter. A terminal catalog

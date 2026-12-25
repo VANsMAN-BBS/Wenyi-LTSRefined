@@ -102,8 +102,11 @@ def test_runtime_reuses_schema_across_translation_steps_without_changing_config(
     assert client.complete([], operation="synopsis.chapter") == "OK"
     assert modes(calls) == ["json_object", "json_schema", "json_schema", None]
     assert original.model_dump() == client.config.model_dump() == before
-    assert client.usage_summary()["totals"]["calls"] == 2
+    # The plain synopsis call has no usage; Stage 6 R-16 counts it as an unknown-usage
+    # call while only the two metered JSON-mode calls contribute known tokens.
+    assert client.usage_summary()["totals"]["calls"] == 3
     assert client.usage_summary()["totals"]["total_tokens"] == 10
+    assert client.usage_summary()["totals"]["usage_unknown_calls"] == 1
     starts = [event for event in events if event["event"] == "llm_request_started"]
     assert [event["attempt"] for event in starts] == [1, 2, 1, 1]
     selected = [event for event in events if event["event"] == "llm_json_mode_selected"]

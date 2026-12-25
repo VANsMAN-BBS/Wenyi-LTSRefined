@@ -8,10 +8,16 @@ from dataclasses import replace
 from typing import Any
 
 from ..glossary.store import GlossaryStore, source_matches_text
+from ..llm.json_parser import JsonParseError
+from ..llm.retrying import EmptyResponseError, ProviderRequestError, TruncatedResponseError
 from ..models.glossary import GlossaryTerm
 from ..storage.protocol import Storage
 from ..text.units import Unit, unit_list
-from .agents.glossary_extractor import GlossaryExtractor, TranslatedSegmentEvidence
+from .agents.glossary_extractor import (
+    GlossaryExtractionError,
+    GlossaryExtractor,
+    TranslatedSegmentEvidence,
+)
 from .agents.glossary_note import GlossaryNoteAgent, NoteResult, NoteWindow
 from .base import ModelStep, TermsLike, term_list
 
@@ -106,11 +112,26 @@ class TermExtractor(ModelStep):
             return []
         [agent] = self._agents
         existing = term_list(known)
-        found = agent.extract(
-            "\n".join(source for source, _ in pairs),
-            "\n".join(target for _, target in pairs),
-            existing,
-        )
+        try:
+            found = agent.extract(
+                "\n".join(source for source, _ in pairs),
+                "\n".join(target for _, target in pairs),
+                existing,
+            )
+        except (
+            GlossaryExtractionError,
+            ProviderRequestError,
+            EmptyResponseError,
+            TruncatedResponseError,
+            JsonParseError,
+        ) as error:
+            # The public SDK step remains best-effort for unusable model replies;
+            # workflow checkpointing uses GlossaryExtractor.extract_and_store and
+            # receives these failures. Transport/ConnectionError still propagates.
+            _LOGGER.warning(
+                "Glossary extraction failed; returning no terms: %s", type(error).__name__
+            )
+            return []
         spellings = {term.source for term in existing}
         new = [term for term in found if term.source not in spellings]
         first: dict[str, TranslatedSegmentEvidence] = {}

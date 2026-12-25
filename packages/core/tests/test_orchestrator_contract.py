@@ -326,13 +326,10 @@ class TestOrchestratorContract(unittest.TestCase):
 
         result = orch.run_steps("novel.txt", {"translate", "assemble"})
 
-        # Reenter the lock for finalization after translation; skip review unless requested.
+        # One continuous book lock covers translation and finalization; skip review unless requested.
         self.assertEqual(calls, ["translate", "assemble"])
         self.review.run_session.assert_not_called()
-        self.assertEqual(
-            store.lock_events,
-            ["lock:enter", "lock:exit", "lock:enter", "lock:exit"],
-        )
+        self.assertEqual(store.lock_events, ["lock:enter", "lock:exit"])
         self.assertEqual(
             result,
             {
@@ -395,7 +392,7 @@ class TestOrchestratorContract(unittest.TestCase):
             orch.run_steps("novel.txt", {"translate", "review", "assemble"})
         self.assertIs(ctx.exception, boom)
         self.assembly.assemble_live.assert_not_called()
-        self.assertEqual(store.lock_events, ["lock:enter", "lock:exit", "lock:enter", "lock:exit"])
+        self.assertEqual(store.lock_events, ["lock:enter", "lock:exit"])
 
     def test_run_all_with_review_enabled_requests_review(self):
         """run_all includes review when enabled in configuration."""

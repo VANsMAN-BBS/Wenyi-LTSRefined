@@ -9,6 +9,7 @@ from wenyi_core.review import ReviewOutcome
 from wenyi_core.review.models import integer_index, text_hash
 from wenyi_core.review.run_store import ReviewRunStore
 from wenyi_core.storage import Storage
+from wenyi_core.storage.optimistic import chapter_digest, save_chapter_if_unchanged
 
 if TYPE_CHECKING:
     from ..annotate.annotations import AnnotationService
@@ -45,6 +46,7 @@ class AutofixPublisher:
             progress(0, total, "progress.stage.publishingAutofix")
         for chapter_index in sorted(by_chapter):
             chapter = store.load_chapter(chapter_index)
+            base_digest = chapter_digest(chapter)
             segments = chapter.text_segments
             chapter_locations = sorted(
                 by_chapter[chapter_index], key=lambda row: row.get("index", -1)
@@ -85,7 +87,7 @@ class AutofixPublisher:
                 if progress:
                     progress(done, total, "progress.stage.publishingAutofix")
             if chapter_changed:
-                store.save_chapter(chapter)
+                base_digest = save_chapter_if_unchanged(store, chapter, base_digest)
 
             # Post-translation alignment depends on target offsets; refresh it against final published text.
             for text_index in sorted(set(applied_positions)):

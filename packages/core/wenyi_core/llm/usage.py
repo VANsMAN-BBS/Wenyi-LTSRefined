@@ -5,6 +5,7 @@ from __future__ import annotations
 import threading
 from dataclasses import dataclass
 from typing import Any
+from uuid import uuid4
 
 _LEGACY_FIELDS = (
     "calls",
@@ -31,8 +32,11 @@ _USAGE_FIELDS = (
     "cache_write_5m_tokens",
     "cache_write_1h_tokens",
     "max_tokens",
+    "usage_unknown_calls",
+    "usage_partial_calls",
     *_REPORTED_FIELDS.values(),
 )
+_WITHOUT_USAGE_FIELDS = ("usage_unknown_calls", "usage_partial_calls")
 
 
 @dataclass(frozen=True)
@@ -53,6 +57,9 @@ class UsageSample:
     cache_write_5m_tokens: int | None = None
     cache_write_1h_tokens: int | None = None
     max_tokens: int | None = None
+    # True when the provider supplied at least one token count but omitted another
+    # core count; known totals stay reported, while callers can see partial coverage.
+    partial: bool = False
 
     @property
     def cache_unknown_tokens(self) -> int:
@@ -101,12 +108,29 @@ def make_usage_sample(
     cache_write_1h_tokens: int | None = None,
     max_tokens: int | None = None,
 ) -> UsageSample | None:
-    """Build usage from inclusive totals supplied by an adapter, not native wire fields."""
+    """Build usage from inclusive totals supplied by an adapter, not native wire fields.
+
+    ``None`` means the provider returned no parseable token usage at all; the tracker
+    records the call as an unknown-usage call instead of dropping it.  A sample with
+    some valid core counts and some absent/invalid ones is marked ``partial`` so known
+    tokens remain exact without inventing the missing values.
+    """
     if usage is None:
         return None
-    prompt_tokens = read_usage_int(usage, "prompt_tokens")
-    completion_tokens = read_usage_int(usage, "completion_tokens")
-    total_tokens = read_usage_int(usage, "total_tokens") or (prompt_tokens + completion_tokens)
+
+    def valid_count(value: Any) -> bool:
+        return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+    raw_prompt = read_usage_value(usage, "prompt_tokens")
+    raw_completion = read_usage_value(usage, "completion_tokens")
+    raw_total = read_usage_value(usage, "total_tokens")
+    present = [valid_count(value) for value in (raw_prompt, raw_completion, raw_total)]
+    if not any(present):
+        return None
+    partial = not all(present)
+    prompt_tokens = raw_prompt if present[0] else 0
+    completion_tokens = raw_completion if present[1] else 0
+    total_tokens = (raw_total if present[2] else 0) or (prompt_tokens + completion_tokens)
     known = (cache_hit_tokens, cache_write_tokens, uncached_tokens)
     if (
         any(value is not None and value < 0 for value in known)
@@ -130,6 +154,7 @@ def make_usage_sample(
         cache_write_5m_tokens=cache_write_5m_tokens,
         cache_write_1h_tokens=cache_write_1h_tokens,
         max_tokens=max_tokens,
+        partial=partial,
     )
 
 
@@ -157,19 +182,53 @@ _GROUPS = ("by_tier", "by_stage", "by_provider", "by_model")
 USAGE_SCHEMA_VERSION = 3
 
 
-def _usage_summary(groups: dict[str, dict], labels: dict[str, str] | None = None) -> dict[str, Any]:
+def _usage_summary(
+    groups: dict[str, dict],
+    labels: dict[str, str] | None = None,
+    source_snapshots: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     normalized = {name: _normalize_usage_group(groups.get(name, {})) for name in _GROUPS}
     totals: dict[str, Any] = dict.fromkeys(_USAGE_FIELDS, 0)
     for values in normalized["by_tier"].values():
         for field in _USAGE_FIELDS:
             totals[field] += values[field]
     totals["cache_hit_rate"] = _hit_rate(totals)
-    return {
+    summary: dict[str, Any] = {
         "schema_version": USAGE_SCHEMA_VERSION,
         "totals": totals,
         **normalized,
         "labels": dict(labels or {}),
     }
+    if source_snapshots:
+        summary["source_snapshots"] = {
+            source_id: _snapshot_payload(snapshot)
+            for source_id, snapshot in sorted(source_snapshots.items())
+        }
+    return summary
+
+
+def _snapshot_payload(snapshot: dict[str, Any]) -> dict[str, Any]:
+    """Return a validated source snapshot without nested source snapshots."""
+    normalized = validate_usage(
+        {key: value for key, value in snapshot.items() if key != "source_snapshots"}
+    )
+    normalized.pop("source_snapshots", None)
+    return normalized
+
+
+def _validate_source_snapshots(raw: Any) -> dict[str, dict[str, Any]]:
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise ValueError("Invalid usage source snapshots")
+    snapshots: dict[str, dict[str, Any]] = {}
+    for source_id, snapshot in raw.items():
+        if not isinstance(source_id, str) or not source_id or not isinstance(snapshot, dict):
+            raise ValueError("Invalid usage source snapshot")
+        if "source_snapshots" in snapshot:
+            raise ValueError("Nested usage source snapshots are invalid")
+        snapshots[source_id] = _snapshot_payload(snapshot)
+    return snapshots
 
 
 def empty_usage() -> dict[str, Any]:
@@ -200,11 +259,24 @@ def validate_usage(value: dict[str, Any] | None) -> dict[str, Any]:
     fields = _LEGACY_FIELDS if version == 2 else _USAGE_FIELDS
     if any(read_usage_int(value["totals"], field) != reconstructed[field] for field in fields):
         raise ValueError("Usage totals disagree with tier attribution")
+    snapshots = _validate_source_snapshots(value.get("source_snapshots"))
     if version == 2:
         return _usage_summary(
-            {name: _upgrade_cache_group(value[name]) for name in _GROUPS}, value.get("labels")
+            {name: _upgrade_cache_group(value[name]) for name in _GROUPS},
+            value.get("labels"),
         )
-    return value
+    groups = {
+        group: {
+            slot: {field: read_usage_int(values, field) for field in _USAGE_FIELDS}
+            for slot, values in value[group].items()
+        }
+        for group in _GROUPS
+    }
+    return _usage_summary(
+        groups,
+        dict(value.get("labels") or {}),
+        snapshots,
+    )
 
 
 def _upgrade_cache_group(group: dict[str, dict]) -> dict[str, dict]:
@@ -279,21 +351,42 @@ def usage_delta(current: dict[str, Any], previous: dict[str, Any]) -> dict[str, 
 
 
 def merge_usage_summaries(accumulated: dict[str, Any], increment: dict[str, Any]) -> dict[str, Any]:
-    """Merge one unpersisted increment into cumulative usage."""
+    """Merge one unpersisted increment into cumulative usage.
+
+    Source snapshots are watermarks, not counters: a newer snapshot in ``increment``
+    replaces the previous one for that source, while unrelated sources are preserved.
+    """
     accumulated, increment = validate_usage(accumulated), validate_usage(increment)
+    snapshots = {
+        **accumulated.get("source_snapshots", {}),
+        **increment.get("source_snapshots", {}),
+    }
     return _usage_summary(
         {name: _merge_usage_groups(accumulated[name], increment[name]) for name in _GROUPS},
         {**accumulated.get("labels", {}), **increment.get("labels", {})},
+        snapshots,
     )
 
 
 class UsageTracker:
-    """One thread-safe ledger with independent attribution views."""
+    """One thread-safe ledger with independent attribution views.
+
+    Each tracker instance is an accounting source with a stable identity.  A call's
+    identity inside the source is its monotonically increasing cumulative call
+    position; persisted ledgers store the source's cumulative snapshot so a call at
+    or below the stored watermark is never applied twice.
+    """
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._groups: dict[str, dict[str, dict[str, int]]] = {name: {} for name in _GROUPS}
         self._labels: dict[str, str] = {}
+        self._identity = uuid4().hex
+
+    @property
+    def identity(self) -> str:
+        """Stable identity of this in-memory accounting source."""
+        return self._identity
 
     def record(
         self,
@@ -305,8 +398,6 @@ class UsageTracker:
         model: str = "unknown",
         labels: dict[str, str] | None = None,
     ) -> None:
-        if sample is None:
-            return
         keys = {
             "by_tier": tier,
             "by_stage": stage or "unknown",
@@ -317,9 +408,16 @@ class UsageTracker:
             for group, key in keys.items():
                 slot = self._groups[group].setdefault(key, dict.fromkeys(_USAGE_FIELDS, 0))
                 slot["calls"] += 1
+                if sample is None:
+                    # The provider call happened but returned no parseable usage:
+                    # count the call and expose unknown token coverage explicitly.
+                    slot["usage_unknown_calls"] += 1
+                    continue
                 for field in _USAGE_FIELDS[1:]:
-                    if field not in _REPORTED_FIELDS.values():
-                        slot[field] += getattr(sample, field) or 0
+                    if field in _WITHOUT_USAGE_FIELDS or field in _REPORTED_FIELDS.values():
+                        continue
+                    slot[field] += getattr(sample, field) or 0
+                slot["usage_partial_calls"] += int(sample.partial)
                 for field, presence in _REPORTED_FIELDS.items():
                     slot[presence] += int(getattr(sample, field) is not None)
             self._labels.update(labels or {})

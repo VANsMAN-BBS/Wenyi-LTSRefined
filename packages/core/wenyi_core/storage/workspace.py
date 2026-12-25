@@ -37,6 +37,11 @@ def _outstanding(key: str, current: object, pair: dict) -> bool:
 
 
 class WorkspaceStorage(FileStorage):
+    def __init__(self, run_dir: str, *, create: bool = True):
+        super().__init__(run_dir, create=create)
+        # Workspace publication has its own redo journal and recovery contract.
+        self._run.transactional_state = False
+
     @contextmanager
     def workflow_lock(self) -> Iterator[None]:
         """Serialize retries independently of the book and export locks inside the pipeline."""

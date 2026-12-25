@@ -43,6 +43,12 @@ class ArtifactCorrupt(WenyiError):
     code = "artifact_corrupt"
 
 
+class ChapterWriteConflict(WenyiError):
+    """A chapter write was based on a stale image; the newer stored chapter is intact."""
+
+    code = "chapter_write_conflict"
+
+
 class SchemaTooNew(WenyiError):
     """A database was written by a build that knows a later schema.
 

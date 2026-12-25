@@ -155,7 +155,9 @@ class TestAnalyzer(unittest.TestCase):
 
 
 class TestExtractor(unittest.TestCase):
-    def test_numeric_terms_collection_is_ignored(self):
+    def test_invalid_terms_collection_raises_instead_of_empty_success(self):
+        from wenyi_core.steps.agents.glossary_extractor import GlossaryExtractionError
+
         for value in (3, 1.5):
             with self.subTest(value=value):
                 response = json.dumps({"terms": value})
@@ -163,12 +165,8 @@ class TestExtractor(unittest.TestCase):
                     FakeClient(handler=lambda m, t, j, response=response: response),
                     _cfg(),
                 )
-
-                with self.assertLogs("wenyi_core.steps.agents.base", level="WARNING") as logs:
-                    self.assertEqual(extractor.extract("source", "target", []), [])
-                self.assertEqual(len(logs.records), 1)
-                self.assertIn("operation=glossary.extract", logs.records[0].getMessage())
-                self.assertIn("field=terms", logs.records[0].getMessage())
+                with self.assertRaises(GlossaryExtractionError):
+                    extractor.extract("source", "target", [])
 
     def test_invalid_history_collection_warns_and_defers_unresolved_terms(self):
         extractor = GlossaryExtractor(

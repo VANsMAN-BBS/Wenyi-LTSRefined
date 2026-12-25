@@ -188,6 +188,9 @@ class RunStore(FileArtifacts):
         self.chapters_dir = os.path.join(run_dir, "chapters")
         self._batch_glossary_event_cache: dict[int, set[str]] | None = None
         self._state_local = local()
+        # Specialized recoverable publishers (WorkspaceStorage) own their redo journal
+        # and disable generic state_lock rollback so pending images remain recoverable.
+        self.transactional_state = True
         if create:
             self.ensure_dirs()
             self.clear_stale_initialization()
@@ -218,14 +221,86 @@ class RunStore(FileArtifacts):
         """Briefly freeze manifest and chapters for atomic persistence or a consistent
         snapshot. Nested calls on the same store/thread reuse the outer lock; independent
         threads and processes still acquire the OS-level lock.
+
+        File state changes made inside the lock are journaled in memory. A failed nested
+        scope rolls back only that scope; a failed outer scope restores every file touched
+        by the transaction, matching SqliteStorage's savepoint/rollback behavior for run
+        state. External caches under ``source/`` and the separate glossary SQLite database
+        are not part of this file transaction.
         """
         with self._state_lock(create=True):
             yield
 
     @contextmanager
+    def _transaction_frame(self) -> Iterator[None]:
+        if not getattr(self, "transactional_state", True):
+            yield
+            return
+        stack = getattr(self._state_local, "tx_stack", None)
+        if stack is None:
+            stack = self._state_local.tx_stack = []
+        frame: dict[str, tuple[str, bytes | None]] = {}
+        stack.append(frame)
+        try:
+            yield
+        except BaseException as error:
+            rollback_errors = self._rollback_frame(frame)
+            stack.pop()
+            if rollback_errors:
+                raise RuntimeError(
+                    f"File state rollback failed after {type(error).__name__}: "
+                    + "; ".join(str(item) for item in rollback_errors)
+                ) from error
+            raise
+        else:
+            stack.pop()
+            if stack:
+                parent = stack[-1]
+                for key, original in frame.items():
+                    parent.setdefault(key, original)
+            self._state_local.__dict__.pop("publication", None)
+
+    def _record_undo(self, path: str | os.PathLike[str]) -> None:
+        stack = getattr(self._state_local, "tx_stack", None)
+        if not stack:
+            return
+        io_path = str(path)
+        key = os.path.normcase(os.path.abspath(str(to_io_path(io_path))))
+        frame = stack[-1]
+        if key in frame:
+            return
+        try:
+            with open(to_io_path(io_path), "rb") as handle:
+                original: bytes | None = handle.read()
+        except FileNotFoundError:
+            original = None
+        frame[key] = (io_path, original)
+
+    def _rollback_frame(self, frame: dict[str, tuple[str, bytes | None]]) -> list[OSError]:
+        errors: list[OSError] = []
+        for io_path, original in reversed(list(frame.values())):
+            try:
+                if original is None:
+                    try:
+                        os.remove(to_io_path(io_path))
+                    except FileNotFoundError:
+                        pass
+                else:
+                    os.makedirs(to_io_path(os.path.dirname(io_path)), exist_ok=True)
+                    with open(to_io_path(io_path), "wb") as handle:
+                        handle.write(original)
+            except OSError as error:
+                errors.append(error)
+        if frame:
+            self._state_local.__dict__.pop("publication", None)
+            self._batch_glossary_event_cache = None
+        return errors
+
+    @contextmanager
     def _state_lock(self, *, create: bool) -> Iterator[None]:
         if getattr(self._state_local, "locked", False):
-            yield
+            with self._transaction_frame():
+                yield
             return
         if create:
             os.makedirs(to_io_path(self.run_dir), exist_ok=True)
@@ -239,7 +314,8 @@ class RunStore(FileArtifacts):
                 )
             self._state_local.locked = True
             try:
-                yield
+                with self._transaction_frame():
+                    yield
             finally:
                 self._state_local.__dict__.pop("publication", None)
                 self._state_local.locked = False
@@ -334,6 +410,11 @@ class RunStore(FileArtifacts):
         """Write formatted JSON atomically through a temporary file in the same directory."""
         write_text_atomic(path, cls._json_text(data))
 
+    def _write_json_tx(self, path: str, data) -> None:
+        """Write formatted JSON and journal its previous bytes for state_lock rollback."""
+        self._record_undo(path)
+        self._write_json(path, data)
+
     @staticmethod
     def _read_json(path: str):
         """Read and parse UTF-8 JSON."""
@@ -414,7 +495,7 @@ class RunStore(FileArtifacts):
             self._remove(self.event_log_path)
 
         self._batch_glossary_event_cache = None
-        self._write_json(
+        self._write_json_tx(
             self.initialization_path,
             {"source_sha256": source_hash},
         )
@@ -553,7 +634,7 @@ class RunStore(FileArtifacts):
         """Save the manifest and chapter status atomically."""
         with self.state_lock():
             self._recover_chapter_publication()
-            self._write_json(self.manifest_path, manifest)
+            self._write_json_tx(self.manifest_path, manifest)
 
     def load_manifest(self) -> dict:
         """Read the manifest and chapter status."""
@@ -568,7 +649,7 @@ class RunStore(FileArtifacts):
                 if c["index"] == ci:
                     c["status"] = status
                     break
-            self._write_json(self.manifest_path, manifest)
+            self._write_json_tx(self.manifest_path, manifest)
 
     def pending_chapters(self) -> list[int]:
         """Return chapter indices not yet marked complete."""
@@ -580,13 +661,16 @@ class RunStore(FileArtifacts):
         """Atomically save a chapter's source, target and stage metadata."""
         with self.state_lock():
             self._recover_chapter_publication()
-            self._write_json(self.chapter_path(chapter.index), chapter.model_dump())
+            self._write_json_tx(self.chapter_path(chapter.index), chapter.model_dump())
 
     def save_chapter_with_status(self, chapter: Chapter, status: str) -> None:
         """Commit both values through one durable journal before replacing either file."""
         with self.state_lock():
             self._recover_chapter_publication()
             self._state_local.__dict__.pop("publication", None)
+            # ChapterPublication owns its durable redo journal and crash recovery;
+            # its partial images must remain for the next recovery pass rather than
+            # being rolled back by the generic state transaction.
             ChapterPublication.commit(
                 self._publication_path,
                 self.chapter_path(chapter.index),
@@ -677,21 +761,24 @@ class RunStore(FileArtifacts):
 
     def write_artifact(self, key: str, value: Any) -> None:
         self._require_mutable_artifact(key)
+        self._record_undo(self._artifact_path(key))
         super().write_artifact(key, value)
 
     def delete_artifact(self, key: str) -> None:
         self._require_mutable_artifact(key)
+        self._record_undo(self._artifact_path(key))
         super().delete_artifact(key)
 
     def append_artifact_record(self, key: str, record: dict) -> None:
         self._require_mutable_artifact(key)
+        self._record_undo(self._artifact_path(key))
         super().append_artifact_record(key, record)
 
     # Annotation contexts and analysis.
     def save_annotation_contexts(self, data: dict) -> None:
         """Atomically save the deduplicated EPUB annotation-source index."""
         with self.state_lock():
-            self._write_json(self.annotation_contexts_path, data)
+            self._write_json_tx(self.annotation_contexts_path, data)
 
     def load_annotation_contexts(self) -> dict | None:
         """Read EPUB annotation context, or return None for non-EPUB/missing indices."""
@@ -704,7 +791,7 @@ class RunStore(FileArtifacts):
     def save_analysis(self, data: dict) -> None:
         """Atomically save book analysis and synopsis data under the state lock."""
         with self.state_lock():
-            self._write_json(self.analysis_path, data)
+            self._write_json_tx(self.analysis_path, data)
 
     def load_analysis(self) -> dict | None:
         """Read book analysis, or return None if absent."""
@@ -713,7 +800,7 @@ class RunStore(FileArtifacts):
     def save_usage(self, data: dict) -> None:
         """Atomically save cumulative token usage under the state lock."""
         with self.state_lock():
-            self._write_json(self.usage_path, data)
+            self._write_json_tx(self.usage_path, data)
 
     def load_usage(self) -> dict | None:
         """Read cumulative token usage, or return None if absent."""
@@ -728,6 +815,8 @@ class RunStore(FileArtifacts):
             path = self._usage_commit_path(relative)
             before = self._read_json(path) if self._exists(path) else None
             entries.append({"path": relative, "before": identity(before), "value": value})
+        # The two-phase usage journal is its own recovery protocol; its files are
+        # deliberately excluded from generic state_lock rollback.
         self._write_json(
             os.path.join(self.run_dir, "usage-pending.json"), {"version": 1, "entries": entries}
         )
@@ -820,6 +909,7 @@ class RunStore(FileArtifacts):
             **data,
         }
         with self.event_lock():
+            self._record_undo(self.event_log_path)
             append_jsonl_record(self.event_log_path, row)
         if event == "batch_glossary_extracted" and self._batch_glossary_event_cache is not None:
             chapter = data.get("chapter")

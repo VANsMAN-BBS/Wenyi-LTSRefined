@@ -89,6 +89,10 @@ class LLMClient(ABC):
         """Return cumulative token usage with totals, tiers and cache hit rates."""
         return self.usage.summary()
 
+    def usage_snapshot(self) -> tuple[str, dict[str, Any]]:
+        """Return this client's accounting identity and one consistent cumulative snapshot."""
+        return self.usage.identity, self.usage.summary()
+
     def request_snapshot(self, operation: str) -> dict[str, Any] | None:
         """Return authoritative replay metadata when supported, never an inferred route."""
         return None

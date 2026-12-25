@@ -458,16 +458,20 @@ class TestOpenAIUsageNormalization(unittest.TestCase):
 
 
 class TestMissingUsage(unittest.TestCase):
-    def test_none_usage_silently_skipped(self):
+    def test_none_usage_counts_call_with_unknown_tokens(self):
         tracker = UsageTracker()
-        tracker.record("strong", None)
+        tracker.record("strong", None, "translation.body")
         summary = tracker.summary()
-        self.assertEqual(summary["totals"]["calls"], 0)
+        self.assertEqual(summary["totals"]["calls"], 1)
+        self.assertEqual(summary["totals"]["usage_unknown_calls"], 1)
         self.assertEqual(summary["totals"]["total_tokens"], 0)
-        self.assertEqual(summary["by_tier"], {})
-        self.assertEqual(summary["by_stage"], {})
+        slot = summary["by_tier"]["strong"]
+        self.assertEqual(slot["calls"], 1)
+        self.assertEqual(slot["usage_unknown_calls"], 1)
+        self.assertEqual(slot["total_tokens"], 0)
+        self.assertEqual(summary["by_stage"]["translation.body"]["calls"], 1)
 
-    def test_complete_with_none_usage_does_not_count(self):
+    def test_complete_with_none_usage_counts_unknown_call(self):
         cfg = _minimal_deepseek_cfg()
         c = RoutedLLMClient(cfg)
         with patch.object(
@@ -479,12 +483,12 @@ class TestMissingUsage(unittest.TestCase):
                 c.complete([{"role": "user", "content": "x"}], operation="translation.body"), "ok"
             )
         summary = c.usage_summary()
-        self.assertEqual(summary["totals"]["calls"], 0)
+        self.assertEqual(summary["totals"]["calls"], 1)
+        self.assertEqual(summary["totals"]["usage_unknown_calls"], 1)
         self.assertEqual(summary["totals"]["total_tokens"], 0)
-        self.assertEqual(summary["by_tier"], {})
-        self.assertEqual(summary["by_stage"], {})
+        self.assertEqual(summary["by_stage"]["translation.body"]["calls"], 1)
 
-    def test_complete_with_missing_usage_attr_does_not_count(self):
+    def test_complete_with_missing_usage_attr_counts_unknown_call(self):
         cfg = _minimal_deepseek_cfg()
         c = RoutedLLMClient(cfg)
         msg = SimpleNamespace(content="ok")
@@ -496,8 +500,10 @@ class TestMissingUsage(unittest.TestCase):
                 c.complete([{"role": "user", "content": "x"}], operation="translation.body"), "ok"
             )
         summary = c.usage_summary()
-        self.assertEqual(summary["totals"]["calls"], 0)
-        self.assertEqual(summary["by_tier"], {})
+        self.assertEqual(summary["totals"]["calls"], 1)
+        self.assertEqual(summary["totals"]["usage_unknown_calls"], 1)
+        self.assertEqual(summary["totals"]["total_tokens"], 0)
+        self.assertEqual(summary["by_tier"]["direct"]["calls"], 1)
 
     def test_missing_total_tokens_falls_back_to_prompt_plus_completion(self):
         tracker = UsageTracker()
