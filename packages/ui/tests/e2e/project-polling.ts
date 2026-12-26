@@ -86,6 +86,8 @@ for (const status of ["done", "paused"]) {
       };
       await fakeApi(page, {
         [`/projects/${pid}`]: saved,
+        "/glossary/libraries": [],
+        [`/projects/${pid}/glossary/libraries`]: [],
       });
       const hasProgressSocket = !route || route === "/review";
       const reconciledName = `${project.name} (reconciled)`;

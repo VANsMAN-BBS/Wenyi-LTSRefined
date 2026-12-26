@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.12.0-beta.3 - 2026-12-26
+
+### Fixed
+
+- Stabilized the idle-project polling Playwright test by returning successful empty mock responses for the shared and project glossary library endpoints; this removes a React Query 404 retry that raced the virtual clock (targeted repeat 100/100 passed).
+
 ## 1.12.0-beta.2 - 2026-12-26
 
 ### Fixed
@@ -31,4 +37,4 @@
 
 ## Unreleased
 
-- See `1.12.0-beta.2` above for the Stage 12–14 beta baseline.
+- See `1.12.0-beta.3` above for the Stage 12–14 beta baseline.
