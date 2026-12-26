@@ -57,7 +57,7 @@ def test_desktop_analysis_reads_only_missing_compact_rows(analysis_project, monk
         "analysis": {},
         "chapter_digests": [
             {"index": 8, "title": "Stored title", "digest": "摘要"},
-            {"index": 0, "title": "Chapter", "digest": ""},
+            {"index": 0, "title": "Offline", "digest": ""},
         ],
     }
     assert body_reads == (["chapters/ch8.json"] if uncached else [])
@@ -70,7 +70,7 @@ def test_desktop_analysis_projection_accepts_old_state_without_upgrade(analysis_
         conn.execute("UPDATE chapter_statistics SET title='Stale'")
 
     with closing(SqliteStorage(storage.run_dir, create=False)) as reader:
-        assert reader.read_chapter_digests() == [(8, "Stored title", "摘要"), (0, "Chapter", None)]
+        assert reader.read_chapter_digests() == [(8, "Stored title", "摘要"), (0, "Offline", None)]
 
     with closing(sqlite3.connect(storage.database_path)) as conn:
         assert conn.execute("PRAGMA user_version").fetchone() == (1,)

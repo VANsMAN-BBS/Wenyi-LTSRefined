@@ -867,11 +867,10 @@ mod tests {
     }
 
     #[test]
-    fn native_identity_and_macos_minimum_match_the_bundle() {
+    fn native_identity_matches_the_windows_bundle() {
         let config: serde_json::Value =
             serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap();
         assert_eq!(config["identifier"], APP_ID);
-        assert_eq!(config["bundle"]["macOS"]["minimumSystemVersion"], "10.14");
     }
 
     fn failed_notice(run: &str) -> Notice {
@@ -939,6 +938,7 @@ mod tests {
     fn success_can_be_disabled_and_engine_death_is_reported_once() {
         let shown = Recording::default();
         let center = center(shown.clone());
+        center.set_locale("en");
         center.set_success_enabled(false);
         center.arm();
         center.send(Command::Notice(

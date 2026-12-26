@@ -1,4 +1,11 @@
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { defineConfig, type Project } from "@playwright/test";
+
+const viteBin = join(
+  dirname(createRequire(import.meta.url).resolve("vite/package.json")),
+  "bin/vite.js",
+);
 
 // The measurement project owns a single worker and depends on the gate project,
 // so it only belongs in the nightly run: including it in a pull request would
@@ -36,7 +43,7 @@ export default defineConfig({
       : {},
   },
   webServer: {
-    command: "./node_modules/.bin/vite --host 127.0.0.1 --port 4174",
+    command: `node ${JSON.stringify(viteBin)} --host 127.0.0.1 --port 4174`,
     url: "http://127.0.0.1:4174",
     reuseExistingServer: !process.env.CI,
   },

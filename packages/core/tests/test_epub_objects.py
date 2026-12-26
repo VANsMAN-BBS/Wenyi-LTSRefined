@@ -280,7 +280,7 @@ def test_project_saved_before_object_metadata_must_be_imported_again(tmp_path):
         {"language": {"source": "en", "target": "zh"}, "llm": {"preset": "fake"}}
     )
     client = FakeClient(handler=lambda *_: pytest.fail("A refused resume asks no model"))
-    with pytest.raises(ValueError, match="Re-import the book as a new project"):
+    with pytest.raises(ValueError, match="Re-import the EPUB as a new project"):
         Orchestrator(config, client=client, storage=store).prepare(str(path))
     assert (store.load_manifest(), store.load_chapter(0)) == saved
 
@@ -430,9 +430,8 @@ def test_unclosed_marker_failure_does_not_discard_valid_sibling(tmp_path):
     assert len(client.calls) == 1
 
 
-@pytest.mark.parametrize("out_format", ["epub", "html"])
 @pytest.mark.parametrize("bilingual", [False, True])
-def test_adjacent_object_order_survives_save_resume_and_export(tmp_path, out_format, bilingual):
+def test_adjacent_object_order_survives_save_resume_and_export(tmp_path, bilingual):
     path = tmp_path / "source.epub"
     write_epub(path, HTML.replace(" be positive.", "<math><mi>y</mi></math> be positive."))
     doc = read_epub(str(path), "en", "zh")
@@ -443,20 +442,17 @@ def test_adjacent_object_order_survives_save_resume_and_export(tmp_path, out_for
     chapter.segments[0].target = f"使用{two['marker']}{one['marker']}。"
     annotations.align_annotations_after_batch(0, chapter, 0, 1, store)
     annotations.repair_fallbacks(store)
-    output = tmp_path / f"output.{out_format}"
+    output = tmp_path / "output.epub"
     assemble(
         store,
         str(path),
         str(output),
-        out_format=out_format,
+        out_format="epub",
         bilingual=bilingual,
         about_page=False,
     )
-    if out_format == "epub":
-        with zipfile.ZipFile(output) as archive:
-            rendered = archive.read("chapter.xhtml").decode()
-    else:
-        rendered = output.read_text()
+    with zipfile.ZipFile(output) as archive:
+        rendered = archive.read("chapter.xhtml").decode()
     soup = BeautifulSoup(rendered, "html.parser")
     target = soup.select_one("p:not(.tn-source)")
     assert isinstance(target, Tag)
@@ -503,11 +499,8 @@ def test_format_service_adapts_to_an_injected_text_locator(tmp_path):
     assert not client.calls
 
 
-@pytest.mark.parametrize("out_format", ["epub", "html"])
 @pytest.mark.parametrize("bilingual", [False, True])
-def test_read_only_export_omits_broken_object_but_keeps_valid_sibling(
-    tmp_path, out_format, bilingual, caplog
-):
+def test_read_only_export_omits_broken_object_but_keeps_valid_sibling(tmp_path, bilingual, caplog):
     path = tmp_path / "source.epub"
     write_epub(path, HTML.replace(" be positive.", "<math><mi>y</mi></math> be positive."))
     doc = read_epub(str(path), "en", "zh")
@@ -518,15 +511,12 @@ def test_read_only_export_omits_broken_object_but_keeps_valid_sibling(
     chapter.segments[0].target = f"使用{one['marker'][:-1]}和{two['marker']}。"
     store.save_chapter(chapter)
     before = store.load_chapter(0)
-    output = tmp_path / f"output.{out_format}"
+    output = tmp_path / "output.epub"
     assemble(
-        store, str(path), str(output), out_format=out_format, bilingual=bilingual, about_page=False
+        store, str(path), str(output), out_format="epub", bilingual=bilingual, about_page=False
     )
-    if out_format == "epub":
-        with zipfile.ZipFile(output) as archive:
-            rendered = archive.read("chapter.xhtml").decode()
-    else:
-        rendered = output.read_text()
+    with zipfile.ZipFile(output) as archive:
+        rendered = archive.read("chapter.xhtml").decode()
     soup = BeautifulSoup(rendered, "html.parser")
     target = soup.select_one("p:not(.tn-source)")
     assert target is not None

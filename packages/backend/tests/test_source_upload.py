@@ -15,7 +15,7 @@ from wenyi_backend.source_upload import MAX_SOURCE_BYTES, save_source
 class FakeUpload:
     """Minimal UploadFile stand-in: size attribute plus chunked async reads."""
 
-    def __init__(self, chunks: list[bytes], filename: str = "book.txt", size: int | None = None):
+    def __init__(self, chunks: list[bytes], filename: str = "book.epub", size: int | None = None):
         self._chunks = chunks
         self.filename = filename
         self.size = size if size is not None else sum(len(chunk) for chunk in chunks)
@@ -48,10 +48,10 @@ def test_oversized_stream_rejected_during_write(tmp_path):
 
 
 def test_normal_upload_succeeds_with_fields(tmp_path):
-    upload = FakeUpload([b"chapter one\n\nbody.\n"], filename="My Book.txt")
+    upload = FakeUpload([b"epub data"], filename="My Book.epub")
     result = asyncio.run(save_source("pid1", cast(UploadFile, upload)))
-    assert result.fmt == "text"
-    assert result.filename == "My Book.txt"
+    assert result.fmt == "epub"
+    assert result.filename == "My Book.epub"
     assert result.path.name.startswith("source-")
     assert len(_project_files(tmp_path)) == 1
     # Web keeps its existing DATA_DIR-relative identity.
@@ -59,7 +59,7 @@ def test_normal_upload_succeeds_with_fields(tmp_path):
 
 
 def test_empty_file_rejected_and_cleaned(tmp_path):
-    upload = FakeUpload([], filename="empty.txt")
+    upload = FakeUpload([], filename="empty.epub")
     with pytest.raises(HTTPException) as caught:
         asyncio.run(save_source("pid1", cast(UploadFile, upload)))
     assert caught.value.status_code == 422

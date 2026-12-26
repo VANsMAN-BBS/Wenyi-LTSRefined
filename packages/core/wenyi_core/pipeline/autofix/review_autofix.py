@@ -18,7 +18,6 @@ from wenyi_core.review import ReviewOutcome
 from wenyi_core.review.run_store import ReviewRunStore
 from wenyi_core.storage import Storage
 
-from ..annotate.docx_styles import DocxStyleService
 from .autofix_candidates import AutofixCandidateService
 from .autofix_plan import prepare_identity, save_plan
 from .autofix_publish import AutofixPublisher
@@ -33,7 +32,7 @@ class ReviewAutofixService:
 
     def __init__(self, runtime: PipelineRuntime, annotations: AnnotationService):
         self._runtime = runtime
-        self._publisher = AutofixPublisher(annotations, DocxStyleService(runtime))
+        self._publisher = AutofixPublisher(annotations)
         self._candidates = AutofixCandidateService(
             runtime.config,
             runtime.client,

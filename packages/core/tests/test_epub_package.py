@@ -63,36 +63,27 @@ def test_core_distribution_does_not_require_ebooklib():
     assert not any(requirement.lower().startswith("ebooklib") for requirement in requirements)
 
 
-def _export_fixture(tmp_path, fmt):
-    source = tmp_path / f"source.{fmt}"
-    if fmt == "epub":
-        template = _write(
-            tmp_path / "template.epub",
-            chapters=[
-                EpubChapter(
-                    "ch0.xhtml", "Chapter", "<html><body><p>Original text.</p></body></html>"
-                )
-            ],
-            resources=[
-                EpubResource(
-                    "trans-novel-about.xhtml",
-                    "application/xhtml+xml",
-                    CONTENT.replace("<html>", f'<html xmlns="{NS["html"]}">').encode(),
-                ),
-                EpubResource("image.png", "image/png", b"original image"),
-            ],
-        )
-        with ZipFile(template) as base, ZipFile(source, "w", zipfile.ZIP_DEFLATED) as archive:
-            opf = base.read("EPUB/content.opf").replace(
-                b'id="resource-0"', b'id="trans-novel-about"'
-            )
-            archive.writestr("alternate.opf", opf)
-            for name in base.namelist():
-                archive.writestr(name, opf if name == "EPUB/content.opf" else base.read(name))
-    elif fmt == "html":
-        source.write_text("<html><body><p>Original text.</p></body></html>", encoding="utf-8")
-    else:
-        source.write_text("Original text.", encoding="utf-8")
+def _export_fixture(tmp_path):
+    source = tmp_path / "source.epub"
+    template = _write(
+        tmp_path / "template.epub",
+        chapters=[
+            EpubChapter("ch0.xhtml", "Chapter", "<html><body><p>Original text.</p></body></html>")
+        ],
+        resources=[
+            EpubResource(
+                "trans-novel-about.xhtml",
+                "application/xhtml+xml",
+                CONTENT.replace("<html>", f'<html xmlns="{NS["html"]}">').encode(),
+            ),
+            EpubResource("image.png", "image/png", b"original image"),
+        ],
+    )
+    with ZipFile(template) as base, ZipFile(source, "w", zipfile.ZIP_DEFLATED) as archive:
+        opf = base.read("EPUB/content.opf").replace(b'id="resource-0"', b'id="trans-novel-about"')
+        archive.writestr("alternate.opf", opf)
+        for name in base.namelist():
+            archive.writestr(name, opf if name == "EPUB/content.opf" else base.read(name))
     document = load_document(str(source), "en", "zh")
     for chapter in document.chapters:
         for segment in chapter.segments:
@@ -102,10 +93,9 @@ def _export_fixture(tmp_path, fmt):
     return source, store
 
 
-@pytest.mark.parametrize("fmt", ["epub", "txt", "html"])
 @pytest.mark.parametrize("enabled", [True, False])
-def test_about_page_is_written_in_the_only_epub_archive(tmp_path, monkeypatch, fmt, enabled):
-    source, store = _export_fixture(tmp_path, fmt)
+def test_about_page_is_written_in_the_only_epub_archive(tmp_path, monkeypatch, enabled):
+    source, store = _export_fixture(tmp_path)
     output = tmp_path / "translated.epub"
     publishes = []
     writers = {}
@@ -142,17 +132,12 @@ def test_about_page_is_written_in_the_only_epub_archive(tmp_path, monkeypatch, f
     # The one native write must target the file that was actually published.
     # Appending to the finished EPUB would require a second archive rewrite.
     writers["append_about"].assert_not_called()
-    if fmt == "epub":
-        writers["generate"].assert_not_called()
-        writers["export"].assert_called_once()
-        assert [Path(plain_path(p)) for p in writers["export"].call_args.args[:2]] == [
-            source,
-            publishes[0],
-        ]
-    else:
-        writers["export"].assert_not_called()
-        writers["generate"].assert_called_once()
-        assert Path(plain_path(writers["generate"].call_args.args[0])) == publishes[0]
+    writers["generate"].assert_not_called()
+    writers["export"].assert_called_once()
+    assert [Path(plain_path(p)) for p in writers["export"].call_args.args[:2]] == [
+        source,
+        publishes[0],
+    ]
     with ZipFile(output) as archive:
         names = archive.namelist()
         mimetype = archive.infolist()[0]
@@ -165,19 +150,16 @@ def test_about_page_is_written_in_the_only_epub_archive(tmp_path, monkeypatch, f
         package = ET.fromstring(archive.read("EPUB/content.opf"))
         assert package.findtext("opf:metadata/dc:language", namespaces=NS) == "zh-Hans"
         expected_spine = ["nav", "chapter-0"]
-        filename = "trans-novel-about.xhtml"
-        item_id = "trans-novel-about"
-        if fmt == "epub":
-            filename = "trans-novel-about-1.xhtml"
-            item_id = "trans-novel-about-1"
-            original = ET.fromstring(archive.read("EPUB/trans-novel-about.xhtml"))
-            assert original.findtext("html:body/html:p", namespaces=NS) == "中文 & text."
-            assert archive.read("EPUB/image.png") == b"original image"
-            secondary = ET.fromstring(archive.read("alternate.opf"))
-            assert secondary.find(f"opf:manifest/opf:item[@id='{item_id}']", NS) is None
-            assert [
-                node.get("idref") for node in secondary.findall("opf:spine/opf:itemref", NS)
-            ] == expected_spine
+        filename = "trans-novel-about-1.xhtml"
+        item_id = "trans-novel-about-1"
+        original = ET.fromstring(archive.read("EPUB/trans-novel-about.xhtml"))
+        assert original.findtext("html:body/html:p", namespaces=NS) == "中文 & text."
+        assert archive.read("EPUB/image.png") == b"original image"
+        secondary = ET.fromstring(archive.read("alternate.opf"))
+        assert secondary.find(f"opf:manifest/opf:item[@id='{item_id}']", NS) is None
+        assert [
+            node.get("idref") for node in secondary.findall("opf:spine/opf:itemref", NS)
+        ] == expected_spine
         if enabled:
             expected_spine.append(item_id)
             item = _find(package, f"opf:manifest/opf:item[@id='{item_id}']")
@@ -204,7 +186,7 @@ def test_about_page_is_written_in_the_only_epub_archive(tmp_path, monkeypatch, f
 
 @pytest.mark.parametrize("missing", ["container", "main-opf", "spine"])
 def test_source_epub_skips_about_when_main_package_cannot_reference_it(tmp_path, missing):
-    source, store = _export_fixture(tmp_path, "epub")
+    source, store = _export_fixture(tmp_path)
     broken = tmp_path / "broken.epub"
     container_path, opf_path = "META-INF/container.xml", "EPUB/content.opf"
     with ZipFile(source) as original, ZipFile(broken, "w") as archive:
@@ -238,9 +220,8 @@ def test_generated_about_page_avoids_existing_resource_path(tmp_path):
         assert b"About this translation" in archive.read("EPUB/trans-novel-about-1.xhtml")
 
 
-@pytest.mark.parametrize("fmt", ["epub", "txt"])
-def test_about_template_failure_does_not_publish_partial_export(tmp_path, monkeypatch, fmt):
-    source, store = _export_fixture(tmp_path, fmt)
+def test_about_template_failure_does_not_publish_partial_export(tmp_path, monkeypatch):
+    source, store = _export_fixture(tmp_path)
     output = tmp_path / "translated.epub"
     output.write_bytes(b"previous export")
 
@@ -367,16 +348,22 @@ def test_foreign_content_namespaces_and_manifest_properties(tmp_path):
 
 @pytest.mark.parametrize("bilingual", [False, True])
 @pytest.mark.parametrize("preserve_source_style", [False, True])
-def test_html_export_preserves_head_styles_and_bilingual_presentation(
+def test_epub_export_preserves_head_styles_and_bilingual_presentation(
     tmp_path, bilingual, preserve_source_style
 ):
-    source = tmp_path / "sample.html"
-    source.write_text(
-        "<html><head><title>Sample</title>"
-        '<link rel="stylesheet" href="unbundled.css"/><script src="unbundled.js"></script>'
-        "<style>.body-text { font-weight: bold; }</style></head>"
-        '<body><h1>Chapter</h1><p class="body-text">Original text.</p></body></html>',
-        encoding="utf-8",
+    source = _write(
+        tmp_path / "source.epub",
+        chapters=[
+            EpubChapter(
+                "ch0.xhtml",
+                "Chapter",
+                "<html><head><title>Sample</title>"
+                '<link rel="stylesheet" href="unbundled.css"/><script src="unbundled.js"></script>'
+                "<style>.body-text { font-weight: bold; }</style></head>"
+                '<body><h1>Chapter</h1><p class="body-text">Original text.</p></body></html>',
+            )
+        ],
+        toc=[EpubTocEntry("ch0.xhtml", "Chapter")],
     )
     document = load_document(str(source), "en", "zh")
     for chapter in document.chapters:
@@ -396,8 +383,6 @@ def test_html_export_preserves_head_styles_and_bilingual_presentation(
         chapter = ET.fromstring(archive.read("EPUB/ch0.xhtml"))
     head = _find(chapter, "html:head")
     assert head.findtext("html:style", namespaces=NS) == ".body-text { font-weight: bold; }"
-    assert head.find("html:link", NS) is None
-    assert head.find("html:script", NS) is None
     bilingual_style = head.find("html:style[@id='tn-bilingual-style']", NS)
     assert (bilingual_style is not None) == (bilingual and not preserve_source_style)
     paragraphs = chapter.findall(".//html:p", NS)

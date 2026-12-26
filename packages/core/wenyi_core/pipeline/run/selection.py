@@ -12,7 +12,7 @@ from collections.abc import Callable, Iterable
 from typing import Any
 
 from wenyi_core import Unit
-from wenyi_core.formats.documents import paragraph_units
+from wenyi_core.formats.units import paragraph_units
 from wenyi_core.models import Chapter, Segment
 from wenyi_core.models.document import SKIP_META_KEY
 from wenyi_core.storage import STATUS_DONE, STATUS_PENDING, Storage

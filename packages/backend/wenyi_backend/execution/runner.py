@@ -20,7 +20,7 @@ from wenyi_core.llm.base import LLMClient
 from wenyi_core.llm.limits import RequestCancelled, RequestStopped
 from wenyi_core.storage.protocol import Storage
 
-from ..emitters import publish_error, redis_progress_fn
+from ..emitters import progress_fn, publish_error
 from ..live_statistics import LiveStatistics
 from ..ports.jobs import JobRepository
 from .contracts import ExecutionDependencies, ExecutionRequest
@@ -177,7 +177,7 @@ def execute(
                 watcher.join(timeout=1)
 
             resources.callback(stop_watcher)
-        emitter = redis_progress_fn(cache, pid, kind=kind, run_id=run_id)
+        emitter = progress_fn(cache, pid, kind=kind, run_id=run_id)
 
         def progress(
             done: int, total: int, label: str, payload: ProgressPayload | None = None

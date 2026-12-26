@@ -1,4 +1,4 @@
-"""Persistence ports shared by CLI file storage and Web PostgreSQL storage.
+"""Persistence ports shared by the file and SQLite storage implementations.
 
 Domain services receive this interface. Resource directories contain uploaded originals,
 parser caches and exports; mutable workflow state must use these methods.
@@ -35,7 +35,7 @@ class ArtifactStorage(Protocol):
 
 @runtime_checkable
 class Storage(ArtifactStorage, Protocol):
-    # Read-only path attributes: implementations expose @property (FileStorage / PostgresStorage).
+    # Read-only path attributes: implementations expose @property.
     # Contract gap, not a target contract: docs/development/architecture.md#storage-boundary.
     @property
     def run_dir(self) -> str: ...

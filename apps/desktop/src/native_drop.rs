@@ -90,7 +90,7 @@ impl Grant {
         let extension = path.extension().and_then(|s| s.to_str()).unwrap_or("");
         if !matches!(
             extension.to_ascii_lowercase().as_str(),
-            "epub" | "fb2" | "txt" | "text" | "md" | "markdown" | "html" | "htm" | "pdf" | "docx"
+            "epub"
         ) {
             return Err(crate::ipc_error::IpcError::new(
                 codes::DROP_UNSUPPORTED_FORMAT,
@@ -500,8 +500,8 @@ mod tests {
     #[test]
     fn only_single_nonempty_supported_regular_files_create_bounded_capabilities() {
         let fixture = Fixture::new();
-        let valid = fixture.file("book.TXT", b"source");
-        let empty = fixture.file("empty.txt", b"");
+        let valid = fixture.file("book.EPUB", b"source");
+        let empty = fixture.file("empty.epub", b"");
         let unknown = fixture.file("program.exe", b"source");
         let grants = Grants::default();
         for paths in [
@@ -515,7 +515,7 @@ mod tests {
         }
         assert!(grants.take("invented-handle").is_err());
         let source = grants.drop_files(std::slice::from_ref(&valid)).unwrap();
-        assert_eq!(source.name, "book.TXT");
+        assert_eq!(source.name, "book.EPUB");
         assert_eq!(source.size, 6);
         assert_eq!(source.handle.len(), 64);
         assert!(!serde_json::to_string(&source)
@@ -534,7 +534,7 @@ mod tests {
     #[test]
     fn expiry_and_source_changes_reject_upload() {
         let fixture = Fixture::new();
-        let path = fixture.file("source.txt", b"original");
+        let path = fixture.file("source.epub", b"original");
         let grants = Grants::default();
         let source = grants.drop_files(std::slice::from_ref(&path)).unwrap();
         grants
@@ -549,7 +549,7 @@ mod tests {
         std::fs::write(&path, b"changed size").unwrap();
         assert!(grants.take(&source.handle).is_err());
         let source = grants.drop_files(std::slice::from_ref(&path)).unwrap();
-        std::fs::rename(&path, fixture.0.join("old.txt")).unwrap();
+        std::fs::rename(&path, fixture.0.join("old.epub")).unwrap();
         std::fs::write(&path, b"changed size").unwrap();
         assert!(grants.take(&source.handle).is_err());
     }
@@ -557,7 +557,7 @@ mod tests {
     #[test]
     fn uploading_blocks_more_uploads_and_new_grants_until_completion() {
         let fixture = Fixture::new();
-        let path = fixture.file("source.txt", b"source");
+        let path = fixture.file("source.epub", b"source");
         let grants = Grants::default();
         let guard = grants.begin_upload().unwrap();
         assert!(grants.begin_upload().is_err());
@@ -571,13 +571,13 @@ mod tests {
     #[cfg(unix)]
     fn symlinks_and_symlink_replacements_are_rejected() {
         let fixture = Fixture::new();
-        let path = fixture.file("source.txt", b"original");
-        let link = fixture.0.join("link.txt");
+        let path = fixture.file("source.epub", b"original");
+        let link = fixture.0.join("link.epub");
         std::os::unix::fs::symlink(&path, &link).unwrap();
         assert!(Grant::new(&link).is_err());
         let grant = Grant::new(&path).unwrap();
-        std::fs::rename(&path, fixture.0.join("old.txt")).unwrap();
-        std::os::unix::fs::symlink(fixture.0.join("old.txt"), &path).unwrap();
+        std::fs::rename(&path, fixture.0.join("old.epub")).unwrap();
+        std::os::unix::fs::symlink(fixture.0.join("old.epub"), &path).unwrap();
         assert!(grant.validate().is_err());
     }
 
@@ -585,7 +585,7 @@ mod tests {
     fn streaming_is_bounded_and_detects_midstream_changes() {
         let fixture = Fixture::new();
         let data = vec![b'x'; CHUNK * 2 + 7];
-        let path = fixture.file("source.txt", &data);
+        let path = fixture.file("source.epub", &data);
         let grant = Grant::new(&path).unwrap();
         let mut reader = SourceReader {
             grant,
@@ -601,7 +601,7 @@ mod tests {
     fn readonly_source_streams_exactly_without_modification() {
         let fixture = Fixture::new();
         let data = vec![b'z'; CHUNK * 2 + 13];
-        let path = fixture.file("source.txt", &data);
+        let path = fixture.file("source.epub", &data);
         let mut permissions = std::fs::metadata(&path).unwrap().permissions();
         permissions.set_readonly(true);
         std::fs::set_permissions(&path, permissions).unwrap();
@@ -662,7 +662,7 @@ mod tests {
     #[test]
     fn multipart_uses_existing_endpoint_and_private_credentials() {
         let fixture = Fixture::new();
-        let path = fixture.file("source.txt", b"original source");
+        let path = fixture.file("source.epub", b"original source");
         let (address, server) = fake_server("201 Created", r#"{"id":"created"}"#, "");
         let connection =
             serde_json::json!({"apiBase": address, "token": "test-only-token"}).to_string();
@@ -680,14 +680,14 @@ mod tests {
             .contains("authorization: bearer test-only-token"));
         assert!(request.contains("name=\"project\""));
         assert!(request.contains(r#"{"name":"Example"}"#));
-        assert!(request.contains("name=\"file\"; filename=\"source.txt\""));
+        assert!(request.contains("name=\"file\"; filename=\"source.epub\""));
         assert!(request.contains("original source"));
     }
 
     #[test]
     fn errors_and_redirects_never_forward_credentials_or_file() {
         let fixture = Fixture::new();
-        let path = fixture.file("source.txt", b"source");
+        let path = fixture.file("source.epub", b"source");
         let forbidden = TcpListener::bind("127.0.0.1:0").unwrap();
         forbidden.set_nonblocking(true).unwrap();
         for status in ["422 Unprocessable Entity", "307 Temporary Redirect"] {
@@ -717,7 +717,7 @@ mod tests {
     #[test]
     fn attempted_uploads_retain_deduplicated_save_protection() {
         let fixture = Fixture::new();
-        let path = fixture.file("source.txt", b"source");
+        let path = fixture.file("source.epub", b"source");
         let saves = crate::native_export::Saves::default();
         let unused = Grant::new(&path).unwrap();
         drop(unused);
@@ -755,16 +755,16 @@ mod tests {
         for aliases in [false, true] {
             let fixture = Fixture::new();
             let saves = Saves::default();
-            let source = fixture.file("source.txt", b"source");
+            let source = fixture.file("source.epub", b"source");
             let cap = if aliases {
                 MAX_SOURCE_ALIASES
             } else {
                 MAX_SOURCE_IDENTITIES
             };
             // Fill to one below the cap without the thousands of real file
-            // operations this used to cost; 0.txt is reserved for a real file
+            // operations this used to cost; 0.epub is reserved for a real file
             // because the last assertions register it as a known pair.
-            let known = fixture.0.join("0.txt");
+            let known = fixture.0.join("0.epub");
             if aliases {
                 // The alias channel registers a real hard link of the source, so
                 // the known pair really shares one identity; the file must not

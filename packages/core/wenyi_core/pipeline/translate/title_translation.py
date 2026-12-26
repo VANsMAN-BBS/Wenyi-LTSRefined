@@ -298,9 +298,11 @@ class TitleTranslationService:
         progress: ProgressFn | None = None,
         *,
         skipped: Collection[int] = (),
+        terms: list[GlossaryTerm] | None = None,
     ) -> None:
         """Reuse complete headings, then translate and commit only pending title batches."""
         manifest = store.load_manifest()
+        prompt_terms = list(terms) if terms is not None else glossary.all_terms()
 
         def load_chapters() -> dict[int, Chapter]:
             return {
@@ -321,11 +323,10 @@ class TitleTranslationService:
 
         batches = title_batches(plan.pending)
         completed = 0
-        terms = glossary.all_terms()
         for batch_index, batch in enumerate(batches):
             titles = [item.source for item in batch]
             try:
-                translated = self._translator.translate_titles(titles, glossary=terms)
+                translated = self._translator.translate_titles(titles, glossary=prompt_terms)
             except TitleOutputError as error:
                 store.log_event(
                     "titles_translation_rejected",

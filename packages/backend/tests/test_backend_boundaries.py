@@ -42,7 +42,6 @@ SHARED_FORBIDDEN = {
             "apps/desktop/backend/wenyi_desktop",
             {"wenyi_api", "psycopg", "psycopg_pool", "redis", "arq"},
         ),
-        ("apps/api/wenyi_api", {"wenyi_desktop", "keyring"}),
         ("packages/backend/tests", SHARED_FORBIDDEN),
     ],
 )
@@ -103,7 +102,6 @@ def test_test_support_does_not_import_collected_test_modules():
     directories = (
         "packages/core/tests",
         "packages/backend/tests",
-        "apps/api/tests",
         "apps/desktop/backend/tests",
     )
     violations = []
@@ -144,8 +142,4 @@ def test_retired_dynamic_repository_forwarding_has_no_remaining_consumers():
                     assert all(name.name != "dal" for name in node.names), file
             elif isinstance(node, ast.Import):
                 assert all(name.name != retired for name in node.names), file
-    adapter = ROOT / "apps/api/wenyi_api/adapters.py"
-    assert not any(
-        isinstance(node, ast.FunctionDef) and node.name == "__getattr__"
-        for node in ast.walk(parsed_source(adapter))
-    )
+    assert not (ROOT / "apps/api/wenyi_api").exists()

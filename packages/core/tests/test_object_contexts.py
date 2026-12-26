@@ -56,7 +56,7 @@ def test_epub_review_uses_the_same_readonly_references_as_translation():
     assert reference.target == "设为正数。"
 
 
-@pytest.mark.parametrize("metadata_key", ["annotations", "epub_annotations", "pdf_annotations"])
+@pytest.mark.parametrize("metadata_key", ["annotations", "epub_annotations"])
 def test_reference_contract_assigns_objects_without_format_flags(metadata_key):
     items = [
         {

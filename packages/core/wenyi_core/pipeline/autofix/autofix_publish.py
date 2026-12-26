@@ -13,13 +13,11 @@ from wenyi_core.storage.optimistic import chapter_digest, save_chapter_if_unchan
 
 if TYPE_CHECKING:
     from ..annotate.annotations import AnnotationService
-    from ..annotate.docx_styles import DocxStyleService
 
 
 class AutofixPublisher:
-    def __init__(self, annotations: AnnotationService, docx_styles: DocxStyleService):
+    def __init__(self, annotations: AnnotationService):
         self._annotations = annotations
-        self._docx_styles = docx_styles
 
     def apply(
         self,
@@ -95,14 +93,6 @@ class AutofixPublisher:
                 if row.get("status") == "failed" or row.get("alignment_status") == "completed":
                     continue
                 self._annotations.align_annotations_after_batch(
-                    chapter_index,
-                    chapter,
-                    text_index,
-                    1,
-                    store,
-                    segments=segments,
-                )
-                self._docx_styles.align_styles_after_batch(
                     chapter_index,
                     chapter,
                     text_index,

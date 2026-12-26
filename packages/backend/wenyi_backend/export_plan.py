@@ -32,7 +32,7 @@ def export_stem(filename: str) -> str:
 
 def export_filename(project: dict, target_lang: str, fmt: str, bilingual: bool) -> str:
     original = export_stem((project.get("source_meta") or {}).get("original_filename") or "")
-    suffix = "md" if fmt == "markdown" else fmt
+    suffix = fmt
     return f"{original}.{target_lang}{'-bi' if bilingual else ''}.{suffix}"
 
 

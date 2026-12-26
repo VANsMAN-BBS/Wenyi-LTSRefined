@@ -133,7 +133,6 @@ class ResolvedOperation:
 class ExportOptions:
     language_tag: str
     about_locale: str = "en"
-    target_font: str | None = None
 
 
 @dataclass(frozen=True)

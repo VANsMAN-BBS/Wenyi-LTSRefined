@@ -42,12 +42,12 @@ class ReadingsPolicy(Protocol):
 
 
 def parse_config_yaml(text: str) -> Any:
-    """Parse CLI and Web configuration with the same safe scalar semantics."""
+    """Parse YAML configuration with consistent safe scalar semantics."""
     return yaml.safe_load(text)
 
 
 _DEFAULT_CONFIG_YAML = """\
-# Wenyi configuration (experimental multilingual fiction translation)
+# Wenyi Desktop configuration (multilingual EPUB translation)
 # Configure model providers, workflow stages and output here; no code changes are needed.
 
 language:
@@ -61,7 +61,7 @@ llm:
   # Optionally override its thinking effort with routes.<operation>.thinking.
   # Budget and quota estimates divide prompt bytes by 2.0 by default; set
   # budget.token_estimate_divisor to 1.0 to keep the previous byte estimate.
-  # Inspect effective settings with: wenyi models list
+  # Inspect effective settings in the Desktop Models view.
 
 # ── Segmentation ─────────────────────────────────────────────────────────────────
 segment:
@@ -73,7 +73,7 @@ segment:
 # ── Pipeline options (quality and cost)───────────────────────────────────────────
 pipeline:
   # Body translation and Reviewer requests always use the full glossary.
-  review: true # Run final review after whole-book translation; disable with --no-review
+  review: true # Run final review after whole-book translation
   # Additional structural retries for standard translation and each precision stage; 0 disables retries.
   align_retry_limit: 2
   polish: true # Polish the full translation using polish.body; enabled by default and adds substantial cost
@@ -86,7 +86,7 @@ pipeline:
   # Larger values reduce splitting but may exceed model limits or reduce summary quality.
   synopsis_source_tokens: 8000 # Maximum source tokens per chapter-digest chunk
   synopsis_reduce_tokens: 12000 # Maximum joined digest tokens per merge and per generated summary
-  annotation_alignment: true # Align translated annotations; EPUB uses fallback markers, PDF omits failed items
+  annotation_alignment: true # Align translated annotations; EPUB uses fallback markers for failed items
   annotation_alignment_concurrency: 4 # Maximum concurrent per-annotation requests for a logical paragraph with multiple annotations
   review_concurrency: 4 # Concurrent review blocks over a read-only translation/glossary snapshot; 1 runs serially
   review_output_retries: 2 # Additional retries for malformed single-paragraph review output; 2 allows 3 attempts total
@@ -96,24 +96,18 @@ pipeline:
   review_fix_loop: true # Revise an in-memory shadow translation and review it blindly; this loop does not publish changes
   review_fix_max_rounds: 2 # At most two replacement rounds; consecutive clean confirmations also affect total review rounds
   review_clean_confirmations: 2 # Require two consecutive clean rounds to accept the shadow translation
-  review_autofix: true # Publish review revisions to formal chapters; use --no-autofix for recommendations only
-  # PDF backend: mineru (default, supports scans) | babeldoc (optional, preserves layout via external AGPL HTTP bridge)
-  pdf_backend: mineru
-  babeldoc_bridge_url: http://127.0.0.1:8765
-  # babeldoc_pages: "15"   # Optional page restriction for the bridge (one-based)
-  babeldoc_timeout: 600
+  review_autofix: true # Publish review revisions to formal chapters; disable for recommendations only
 
 # ── Paths ─────────────────────────────────────────────────────────────────
 paths:
-  state_dir: state # Run state, intermediate chapter files and glossary
+  state_dir: state # Run state for embedded/library callers; Desktop stores state in SQLite
 
 # ── Output ───────────────────────────────────────────────────────────────────
 output:
   mono: true # Monolingual output (<title>.<target-language>.epub; default target is zh)
   bilingual: false # Bilingual output (<title>.<target-language>-bi.epub)
   bilingual_order: target_first # target_first=translation first; source_first=source first
-  # PDF places the first version on the left; other formats use paragraph order.
-  # true=preserve source styles; false=muted source in EPUB/HTML, normal body text in DOCX
+  # true=preserve source styles; false=muted source in bilingual EPUB
   bilingual_preserve_source_style: false
   about_page: true # Append an About This Translation page
 """
@@ -142,18 +136,6 @@ class PipelineConfig(BaseModel):
             raise ValueError("three_draft_synthesis translation mode requires pipeline.polish=true")
         return self
 
-    @model_validator(mode="before")
-    @classmethod
-    def retire_terminology_context(cls, raw: Any) -> Any:
-        # Older default YAML explicitly disabled the removed pretranslation experiment.
-        if isinstance(raw, dict) and "terminology_context" in raw:
-            if raw["terminology_context"] is not False:
-                raise ValueError(
-                    "pipeline.terminology_context has been removed; use glossary_note_workers for incremental notes"
-                )
-            return {key: value for key, value in raw.items() if key != "terminology_context"}
-        return raw
-
     review: bool = True
     # Additional structural retries for standard translation and precision generation/synthesis.
     align_retry_limit: int = 2
@@ -175,7 +157,7 @@ class PipelineConfig(BaseModel):
     synopsis_source_tokens: int = Field(default=8000, gt=0)
     synopsis_reduce_tokens: int = Field(default=12000, gt=0)
     annotation_alignment: bool = (
-        True  # Align annotations after each logical paragraph; PDF omits failed items
+        True  # Align annotations after each logical paragraph; EPUB uses fallback markers
     )
     # For multiple annotations in a logical paragraph, align each with a concurrent request.
     # This limit bounds concurrency and avoids all markers falling back after one bad response.
@@ -205,11 +187,6 @@ class PipelineConfig(BaseModel):
     review_fix_max_rounds: int = Field(default=2, ge=0, le=4)
     review_clean_confirmations: int = Field(default=2, ge=1, le=2)
     review_autofix: bool = True  # Publish formal translations through a separate stage after review
-    # PDF: mineru=HTML path for scans (default); babeldoc=external AGPL HTTP bridge (no imports)
-    pdf_backend: Literal["mineru", "babeldoc"] = "mineru"
-    babeldoc_bridge_url: str = "http://127.0.0.1:8765"
-    babeldoc_pages: str | None = None  # For example "15" / "6-8"; None=whole book
-    babeldoc_timeout: float = 600.0
 
 
 class OutputConfig(BaseModel):
@@ -220,7 +197,7 @@ class OutputConfig(BaseModel):
     bilingual_order: Literal["target_first", "source_first"] = (
         "target_first"  # target_first=translation first (default); source_first=source first
     )
-    bilingual_preserve_source_style: bool = False  # EPUB/HTML styling and DOCX source metadata
+    bilingual_preserve_source_style: bool = False  # EPUB bilingual source styling
     about_page: bool = True  # Append the project about page
 
 
@@ -436,7 +413,7 @@ class Config(BaseModel):
                 "export", format=format, backend=backend
             ).preview()
         else:
-            formats = ("epub", "docx", "html", "txt", "markdown", "pdf")
+            formats = ("epub",)
             exports = {}
             for selected in formats:
                 try:

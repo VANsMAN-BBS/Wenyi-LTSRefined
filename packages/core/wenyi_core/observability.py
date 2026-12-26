@@ -168,7 +168,7 @@ def configure_logging(
     configured_json = any(isinstance(handler.formatter, JsonFormatter) for handler in owned)
 
     # Preserve an explicit server log configuration unless the caller or environment
-    # selects a format. Docker's dictConfig and app startup share this ownership.
+    # selects a format. App startup owns the logging configuration.
     if json is None and JSON_LOG_FORMAT_ENV not in os.environ:
         json = configured_json
     if file_path is None:

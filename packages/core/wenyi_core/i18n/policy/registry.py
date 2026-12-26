@@ -24,16 +24,6 @@ OPERATIONS = MappingProxyType(
         for spec in (
             OperationSpec("prompt.language_rules", "prompt.compose", writes=("language_rules",)),
             OperationSpec(
-                "docx.chinese_font",
-                "export.style",
-                roles=("target", "pair"),
-                languages=("zh", "zh-Hant"),
-                paths=("book",),
-                formats=("docx",),
-                options_schema=(("font", "str", "宋体"),),
-                writes=("target_font",),
-            ),
-            OperationSpec(
                 "export.language_metadata",
                 "export.metadata",
                 roles=("target", "pair"),

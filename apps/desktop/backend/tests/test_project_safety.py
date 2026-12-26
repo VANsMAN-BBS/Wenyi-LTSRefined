@@ -5,6 +5,7 @@ from io import BytesIO
 from pathlib import Path
 
 import pytest
+from conftest_fixture_epub import epub_chapters
 from fastapi import HTTPException, UploadFile
 from wenyi_backend.execution.bindings import resolve_source
 from wenyi_backend.routers import projects
@@ -60,10 +61,10 @@ def test_pause_cannot_cancel_a_newer_run(desktop_context):
 def uploaded_project(desktop_context):
     backend = desktop_context.repository
     pid = backend.create_project("Replace source", "en", "zh", {})
-    source = backend.project_dir(pid) / "original.txt"
+    source = backend.project_dir(pid) / "original.epub"
     source.parent.mkdir(parents=True, exist_ok=True)
-    source.write_text("Original source.", encoding="utf-8")
-    backend.set_project_source(pid, str(source), "Original", fmt="text")
+    source.write_bytes(epub_chapters([("", "Original source.")], title="Original"))
+    backend.set_project_source(pid, str(source), "Original", fmt="epub")
     storage = backend.storage_for(pid)
     for key in ("preview.json", "parsed_document.json"):
         storage.write_artifact(key, {"original": key})
@@ -85,11 +86,16 @@ def test_replacement_cache_failure_preserves_source_and_preview(uploaded_project
     with pytest.raises(OSError, match="Cache invalidation failed"):
         asyncio.run(
             projects.upload_source(
-                pid, UploadFile(BytesIO(b"Replacement source."), filename="new.txt"), None
+                pid,
+                UploadFile(
+                    BytesIO(epub_chapters([("", "Replacement source.")], title="Replacement")),
+                    filename="new.epub",
+                ),
+                None,
             )
         )
     assert backend.get_project(pid) == before
-    assert source.read_text(encoding="utf-8") == "Original source."
+    assert source.read_bytes() == epub_chapters([("", "Original source.")], title="Original")
     assert not list(source.parent.glob("source-*"))
     storage = backend.storage_for(pid)
     try:
@@ -115,10 +121,17 @@ def test_uncertain_source_publication_never_deletes_referenced_file(
     with pytest.raises(OSError, match="Publication acknowledgement lost"):
         asyncio.run(
             projects.upload_source(
-                pid, UploadFile(BytesIO(b"Replacement source."), filename="new.txt"), None
+                pid,
+                UploadFile(
+                    BytesIO(epub_chapters([("", "Replacement source.")], title="Replacement")),
+                    filename="new.epub",
+                ),
+                None,
             )
         )
     referenced = Path(resolve_source(desktop_context, pid))
     assert referenced.is_file()
-    assert referenced.read_bytes() == (b"Replacement source." if committed else b"Original source.")
+    original_bytes = epub_chapters([("", "Original source.")], title="Original")
+    replacement_bytes = epub_chapters([("", "Replacement source.")], title="Replacement")
+    assert referenced.read_bytes() == (replacement_bytes if committed else original_bytes)
     assert original.is_file()

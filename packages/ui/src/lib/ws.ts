@@ -42,11 +42,11 @@ function changedSnapshots(kind: string): string[] {
     case "progress":
     case "pipeline": return [];
     case "translation":
-    case "batch": return ["chapters", "stats"];
-    case "chapter": return ["project", "chapters", "stats"];
+    case "batch": return ["chapters", "stats", "chapterIssues"];
+    case "chapter": return ["project", "chapters", "stats", "chapterIssues"];
     case "parse":
     case "prepare": return ["project", "chapters"];
-    case "review": return ["workflow", "review-runs", "review-run"];
+    case "review": return ["workflow", "review-runs", "review-run", "chapterIssues"];
     case "term": return ["terms", "conflicts"];
     case "log": return ["events"];
     default: return ["workflow"];
@@ -132,6 +132,7 @@ export function useProjectProgress(pid: string | undefined) {
       "review-run",
       "events",
       "chapterUpdates",
+      "chapterIssues",
     ];
 
     const connect = () => {

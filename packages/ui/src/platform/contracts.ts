@@ -115,20 +115,6 @@ export interface OptionalCapabilities {
      */
     reportDiagnostic?: (channel: string, error: unknown) => void;
   };
-  externalCredentials?: {
-    MinerU: ComponentType;
-  };
-  updates?: {
-    label: (locale: string) => string;
-    Section: ComponentType<{ blocked: boolean; onInstalling: (value: boolean) => void }>;
-  };
-  plugins?: {
-    label: (locale: string) => string;
-    Section: ComponentType<{ disabled: boolean }>;
-    // License metadata belongs on the section heading, next to the plugin
-    // name, not inside the plugin's interactive card.
-    license?: string;
-  };
   saveExport?: (
     project: string, options: ExportOptions, exportId?: number,
   ) => Promise<{ path: string } | null>;

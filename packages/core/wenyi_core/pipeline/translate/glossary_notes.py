@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 
@@ -21,10 +21,13 @@ class GlossaryNotes:
         step: TermNotes,
         store: Storage,
         history: Mapping[tuple[int, int], TranslatedSegmentEvidence] | None = None,
+        *,
+        terms_provider: Callable[[], list[GlossaryTerm]] | None = None,
     ):
         self.step = step
         self.store = store
         self.history = history if history is not None else {}
+        self._terms_provider = terms_provider
         self.identity = [
             3,
             step.fingerprint,
@@ -64,7 +67,9 @@ class GlossaryNotes:
         complete = self.store.read_artifact(f"{root}/done.json")
         if complete is not None:
             return set(complete["terms"])
-        terms = self.store.all_terms()
+        terms = (
+            self._terms_provider() if self._terms_provider is not None else self.store.all_terms()
+        )
         relevant = GlossaryStore.terms_in(terms, "\n".join(source for source, _ in window.pairs))
         covered = set()
         jobs = []

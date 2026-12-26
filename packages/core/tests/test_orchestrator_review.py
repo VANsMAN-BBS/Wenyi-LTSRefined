@@ -579,28 +579,6 @@ class TestReviewReporting(unittest.TestCase):
 
             self.assertFalse(os.path.exists(store.reviews_dir))
 
-    def test_review_without_state_rejects_pdf_before_conversion(self):
-        """Reviewing a PDF without state must not convert it or create an empty state
-        directory.
-        """
-        with tempfile.TemporaryDirectory() as d:
-            pdf = os.path.join(d, "book.pdf")
-            with open(pdf, "wb") as file:
-                file.write(b"%PDF-1.4\n")
-            cfg = _config(os.path.join(d, "state"))
-            client = FakeClient(handler=routing_handler)
-            orch = Orchestrator(cfg, client=client)
-
-            with (
-                patch("wenyi_core.pipeline.prepare.input_preparation.load_document") as loader,
-                pytest.raises(ValueError, match="No translation progress found"),
-            ):
-                orch.run_review(pdf)
-
-            loader.assert_not_called()
-            self.assertEqual(client.calls, [])
-            self.assertFalse(os.path.exists(cfg.state_dir))
-
     def test_review_without_state_does_not_initialize_text_book(self):
         """Without state, ordinary input may be located locally but must not trigger analysis
         or initialization.
@@ -788,9 +766,9 @@ class TestReviewReporting(unittest.TestCase):
 
                 if fail:
                     with pytest.raises(RuntimeError, match="review failed"):
-                        orch.run_steps(txt, {"review", "assemble"}, out_format="txt")
+                        orch.run_steps(txt, {"review", "assemble"}, out_format="epub")
                 else:
-                    result = orch.run_steps(txt, {"review", "assemble"}, out_format="txt")
+                    result = orch.run_steps(txt, {"review", "assemble"}, out_format="epub")
                     self.assertIsNotNone(result["review_result"])
                     self.assertTrue(Path(result["output"]).is_file())
 
@@ -818,7 +796,7 @@ class TestReviewReporting(unittest.TestCase):
             orch.run(txt)
 
             reviewed = orch.run_review(txt)
-            assembled = orch.run_steps(txt, {"assemble"}, out_format="txt")
+            assembled = orch.run_steps(txt, {"assemble"}, out_format="epub")
 
             self.assertIsNotNone(reviewed["review_dir"])
             self.assertIsNone(assembled["review_dir"])

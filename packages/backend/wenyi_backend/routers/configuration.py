@@ -37,9 +37,8 @@ router = APIRouter(tags=["configuration"])
 def capabilities() -> dict:
     return {
         "languages": [{"code": code, "name": label(code)} for code in supported_languages()],
-        "input_formats": ["epub", "fb2", "txt", "markdown", "html", "pdf", "docx"],
-        "output_formats": ["epub", "txt", "html", "markdown", "pdf", "docx"],
-        "pdf": {"backends": ["mineru", "babeldoc"], "export_backends": ["babeldoc"]},
+        "input_formats": ["epub"],
+        "output_formats": ["epub"],
         "providers": list(PROVIDERS),
         "default_models": {
             kind: model.model for kind, spec in PROVIDERS.items() if (model := spec.preset_model())
@@ -203,7 +202,7 @@ def workflow(pid: str) -> dict:
             ):
                 progress = candidate
         except Exception:
-            # Progress is advisory: persisted job state remains available without Redis.
+            # Progress is advisory: persisted job state remains the source of truth.
             pass
     return {
         "source": "snapshot" if snapshot else "config",

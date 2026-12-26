@@ -44,6 +44,15 @@ def projects(workspace: Path) -> Path:
     return workspace / "projects"
 
 
+def glossary_dir(workspace: Path) -> Path:
+    """Independent glossary catalog root, shared across projects."""
+    return workspace / "glossary"
+
+
+def glossary_catalog(workspace: Path) -> Path:
+    return glossary_dir(workspace) / "catalog.sqlite3"
+
+
 def project(workspace: Path, pid: str) -> Path:
     return projects(workspace) / pid
 
@@ -66,10 +75,6 @@ def deleting_marker_in(directory: Path) -> Path:
 
 def runtime_root(workspace: Path) -> Path:
     return workspace / "runtime"
-
-
-def plugins(workspace: Path) -> Path:
-    return runtime_root(workspace) / "plugins" / "babeldoc"
 
 
 def diagnostics(workspace: Path) -> Path:

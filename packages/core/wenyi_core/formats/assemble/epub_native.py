@@ -176,15 +176,6 @@ def render_resources(source: str | PathLike[str], state: bytes) -> dict[str, str
     return dict(pages)
 
 
-def render_html_bodies(
-    source: str | PathLike[str], state: bytes, mime_types: dict[str, str]
-) -> list[str]:
-    """Read, backfill and embed EPUB media in spine order in the native engine."""
-    bodies, missing = _epub_native.render_html_bodies(source, state, mime_types)
-    _warn_omitted(missing)
-    return bodies
-
-
 def export(source: str, temporary: str | PathLike[str], state: bytes) -> None:
     """Write an EPUB to a caller-owned temporary path."""
     _warn_omitted(_epub_native.export(source, temporary, state))

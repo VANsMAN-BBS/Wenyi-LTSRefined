@@ -7,6 +7,7 @@ can share one fixture without importing each other's test module.
 import hashlib
 import json
 
+from conftest_fixture_epub import epub_chapters
 from wenyi_core.models.document import Chapter, Document, Segment
 from wenyi_core.storage.sqlite import SqliteStorage
 from wenyi_desktop import paths
@@ -19,8 +20,8 @@ def orphan(workspace, pid="a" * 16, *, initialized=True, done=False):
         json.dumps({"pid": pid, "schema_version": paths.PROJECT_SCHEMA_VERSION}),
         encoding="utf-8",
     )
-    source = directory / f"source-{'b' * 32}.txt"
-    source.write_text("A short original.\n", encoding="utf-8")
+    source = directory / f"source-{'b' * 32}.epub"
+    source.write_bytes(epub_chapters([("Chapter", "A short original.")], title="Example"))
     digest = hashlib.sha256(source.read_bytes()).hexdigest()
     storage = SqliteStorage(str(directory))
     try:
@@ -29,7 +30,7 @@ def orphan(workspace, pid="a" * 16, *, initialized=True, done=False):
                 Document(
                     title="Example",
                     source_path=str(source),
-                    fmt="text",
+                    fmt="epub",
                     source_lang="en",
                     target_lang="zh",
                     chapters=[
@@ -39,6 +40,7 @@ def orphan(workspace, pid="a" * 16, *, initialized=True, done=False):
                             segments=[Segment(index=0, source="A short original.")],
                         )
                     ],
+                    meta={"epub_objects": 1},
                 )
             )
             if done:
@@ -47,7 +49,7 @@ def orphan(workspace, pid="a" * 16, *, initialized=True, done=False):
                 storage.save_chapter_with_status(chapter, "done")
         else:
             storage.write_artifact(
-                "preview.json", {"title": "Example", "fmt": "text", "source_lang": "en"}
+                "preview.json", {"title": "Example", "fmt": "epub", "source_lang": "en"}
             )
             storage.write_artifact("initializing.json", {"source_sha256": digest})
     finally:

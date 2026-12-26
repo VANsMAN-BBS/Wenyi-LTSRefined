@@ -119,10 +119,7 @@ class AnnotationService:
         resolution = resolve_objects(targets, anchors, source)
         target = "".join(resolution.targets)
         copied = {row["id"]: row for row in resolution.placements}
-        keep_pdf_markers = "pdf_annotations" in segment.meta and any(
-            item.get("protected") for item in objects
-        )
-        if objects and not keep_pdf_markers:
+        if objects:
             before_polish = clean_object_markers(
                 [item.target_before_polish or "" for item in logical_segments], source
             )
@@ -343,17 +340,6 @@ class AnnotationService:
                     )
                     continue
                 if objects_only:
-                    continue
-                if "pdf_annotations" in segment.meta:
-                    # PDF export cannot invent formula geometry or use stale positions.
-                    # Refresh missing/stale placements on resume, never during read-only export.
-                    target = segment.target or ""
-                    if target and metadata.get("target_digest") != target_digest(target):
-                        self.align_segment_annotation(
-                            ci, chapter, position, store, segments=segments
-                        )
-                    # Unchanged PDF failures are best-effort omissions, not another paid
-                    # repair pass. Other annotations in the same paragraph remain usable.
                     continue
                 placements = metadata.get("placements")
                 if not isinstance(placements, list) or not any(

@@ -1,10 +1,9 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { useIsMutating, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../api/client";
 import type { GlobalConfig } from "../../api/types";
 import { platform, type ProviderChanges } from "../../platform";
-import { LazyBoundary } from "../../routes/LazyBoundary";
 import type { SettingsSectionId } from "../../routes/manifest";
 import { useI18n } from "../../i18n";
 import { ErrorNotice } from "../../components/ui/data";
@@ -15,7 +14,6 @@ import { cn } from "../../lib/utils";
 import { ModelSelection } from "./ModelSelection";
 import { ExportSettings } from "./ExportSettings";
 import { ProviderSettings } from "./ProviderSettings";
-import { PdfSettings } from "./PdfSettings";
 import { SettingsGroup, SettingsSection } from "./SettingsSection";
 import { WorkflowSettings, workflowField } from "./WorkflowSettings";
 import { renameSelections } from "./registryEdits";
@@ -24,24 +22,12 @@ import { SETTINGS_CONTENT_CLASSNAME } from "./SettingsRow";
 type Document = Record<string, unknown>;
 const object = (value: unknown) => (value || {}) as Document;
 
-function DeferredSettingsPanel({ active, children }: { active: boolean; children: ReactNode }) {
-  // Don't load hidden panels on entry, but preserve pending saves and update
-  // state once the user has opened them.
-  const [opened, setOpened] = useState(active);
-  if (active && !opened) setOpened(true);
-  if (!active && !opened) return null;
-  return <div hidden={!active}>{children}</div>;
-}
-
 export function GlobalConfiguration({ section }: { section: SettingsSectionId }) {
   const { t } = useI18n();
   const location = useLocation();
   const qc = useQueryClient();
   const credentials = platform().capabilities.credentials;
-  const Updates = platform().capabilities.updates?.Section;
   const Diagnostics = platform().capabilities.diagnostics?.Section;
-  const mutations = useIsMutating();
-  const [installing, setInstalling] = useState(false);
   const query = useQuery({
     queryKey: ["globalConfig"],
     queryFn: api.getGlobalConfig,
@@ -67,7 +53,7 @@ export function GlobalConfiguration({ section }: { section: SettingsSectionId })
     onSaved: rememberSaved,
     successMessage: "settings.globalSaved",
   });
-  const readOnly = !query.data || installing || providerSaving;
+  const readOnly = !query.data || providerSaving;
   const disabled = readOnly || editor.formBlocked;
   const { effective, change } = editor;
   const llm = object(effective.llm);
@@ -151,9 +137,6 @@ export function GlobalConfiguration({ section }: { section: SettingsSectionId })
             </SettingsGroup>
           </SettingsSection>
         </div>
-        <DeferredSettingsPanel active={section === "pdf"}>
-          <PdfSettings disabled={installing} />
-        </DeferredSettingsPanel>
         <div hidden={section !== "advanced"}>
           <SettingsSection id="advanced-yaml" title={t("settings.sectionAdvanced")} grouped>
             <SettingsGroup title={t("settings.advancedYamlConfiguration")}>
@@ -165,16 +148,6 @@ export function GlobalConfiguration({ section }: { section: SettingsSectionId })
         </div>
         {Diagnostics && (
           <div hidden={section !== "diagnostics"}><Diagnostics /></div>
-        )}
-        {Updates && (
-          <DeferredSettingsPanel active={section === "updates"}>
-            <LazyBoundary>
-              <Updates
-                blocked={!query.data || editor.dirty || editor.pending || providerSaving || mutations > 0}
-                onInstalling={setInstalling}
-              />
-            </LazyBoundary>
-          </DeferredSettingsPanel>
         )}
       </div>
     </>

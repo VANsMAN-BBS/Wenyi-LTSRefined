@@ -1,4 +1,4 @@
-"""Independent local workflows and bounded exports/progress, without Redis.
+"""Independent local workflows and bounded exports/progress with a local progress hub.
 
 The catalog records intent before admission. A workspace process lock prevents
 two Desktop services from recovering each other's jobs. Domain services retain

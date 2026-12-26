@@ -1,6 +1,8 @@
 """Precision and built-in language policies use the real Desktop HTTP/SQLite stack."""
 
 import json
+from io import BytesIO
+from zipfile import ZipFile
 
 import pytest
 from desktop_test_support import wait_job
@@ -216,14 +218,17 @@ def test_precision_creation_translation_drafts_edit_and_export(desktop):
     assert edited.status_code == 200, edited.text
     assert client.get(draft_path).json() == drafts
     assert client.get(root + "/chapters/0").json()["segments"][0]["target"] == "人工校订译文"
-    exported = client.post(root + "/exports", json={"format": "txt"})
+    exported = client.post(root + "/exports", json={"format": "epub"})
     assert exported.status_code == 200, exported.text
     job = wait_job(exported.json()["job_id"])
     assert job["status"] == "done", job
-    assert (
-        "人工校订译文"
-        in client.get(root + f"/exports/{exported.json()['export_id']}/download").text
-    )
+    download = client.get(root + f"/exports/{exported.json()['export_id']}/download")
+    with ZipFile(BytesIO(download.content)) as archive:
+        assert any(
+            "人工校订译文" in archive.read(name).decode()
+            for name in archive.namelist()
+            if name.endswith(".xhtml")
+        )
     assert len(fake.calls) == calls
     reopened = backend.storage_for(pid)
     try:
@@ -312,27 +317,27 @@ def test_missing_default_template_uses_current_default_without_rewriting(desktop
     assert backend.load_settings() == saved
 
 
-def test_desktop_defaults_strip_legacy_precision_and_reject_policy_overrides(desktop):
+def test_desktop_defaults_keep_standard_template_and_reject_retired_overrides(desktop):
     client, backend, _ = desktop
     legacy = Config.from_dict(
         {"llm": {"preset": "fake"}, "pipeline": {"translation_mode": "three_draft_synthesis"}}
     )
-    saved = {"config": config_document(legacy), "template": "快速出稿", "revision": 8}
+    saved = {"config": config_document(legacy), "template": "标准翻译", "revision": 8}
     with backend.transaction() as connection:
         backend.save_settings(saved, connection)
     LocalBackend(backend.workspace)
-    rebuilt = backend.load_settings()
-    assert rebuilt["template"] == "标准翻译"
-    assert rebuilt["revision"] == 9
+    reloaded = backend.load_settings()
+    assert reloaded["template"] == "标准翻译"
+    assert reloaded["revision"] == 8
     response = client.get("/settings")
     assert response.status_code == 200
     defaults = response.json()
     assert defaults["default_template"] == "标准翻译"
-    assert defaults["revision"] == 9
+    assert defaults["revision"] == 8
     assert "translation_mode" not in defaults["effective"]["pipeline"]
     assert "precision_concurrency" not in defaults["effective"]["pipeline"]
     assert set(defaults["effective"]["language"]) == {"source", "target"}
-    assert backend.load_settings() == rebuilt
+    assert backend.load_settings() == reloaded
     for yaml in (
         "pipeline: {translation_mode: three_draft_synthesis}",
         "pipeline: {precision_concurrency: 1}",
@@ -342,7 +347,7 @@ def test_desktop_defaults_strip_legacy_precision_and_reject_policy_overrides(des
         for method, suffix in (("post", "/validate"), ("put", "")):
             rejected = getattr(client, method)(
                 "/settings" + suffix,
-                json={"yaml": yaml, "default_template": "标准翻译", "revision": 9},
+                json={"yaml": yaml, "default_template": "标准翻译", "revision": 8},
             )
             assert rejected.status_code == 422, rejected.text
-            assert backend.load_settings() == rebuilt
+            assert backend.load_settings() == reloaded

@@ -35,9 +35,6 @@ def export(
     if Path(output).resolve().is_relative_to(Path(config.state_dir).resolve()):
         raise ValueError("Choose an output outside the state directory")
     fmt = Path(output).suffix.lower().lstrip(".")
-    fmt = "markdown" if fmt == "md" else fmt
-    if fmt == "pdf":
-        raise ValueError("Workspace previews cannot invoke a PDF bridge")
     state = ExportSnapshotStore(project.store.run_dir, book.manifest, book.chapters)
     destination = NumberedOutput(output, lambda *_: None)
     outputs = []

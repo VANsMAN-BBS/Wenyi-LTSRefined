@@ -312,26 +312,16 @@ def test_new_and_resumed_batches_align_before_updating_context(
         segments[start].target = f"annotated {start}"
         storage.save_chapter(chapter)
 
-    def align_styles(ci, chapter, start, count, storage, *, segments):
-        assert segments[start].target == f"annotated {start}"
-        stages.append(("styles", start))
-        segments[start].target = f"styled {start}"
-        if start == 1:
-            # Completing a logical paragraph can also change an earlier batch's target.
-            segments[0].target = "realigned prefix"
-        storage.save_chapter(chapter)
-
     monkeypatch.setattr(orch._annotations, "align_annotations_after_batch", align_annotations)
-    monkeypatch.setattr(orch._translation._docx_styles, "align_styles_after_batch", align_styles)
     orch.run(str(source))
 
     calls = [call for call in client.calls if call["operation"] == "translation.body"]
     assert len(calls) == (2 if saved_target is None else 1)
-    assert "[Recent translations]\nstyled 0" in calls[-1]["messages"][-1]["content"]
-    assert stages == [("annotations", 0), ("styles", 0), ("annotations", 1), ("styles", 1)]
+    assert "[Recent translations]\nannotated 0" in calls[-1]["messages"][-1]["content"]
+    assert stages == [("annotations", 0), ("annotations", 1)]
     assert [segment.target for segment in store.load_chapter(0).text_segments] == [
-        "realigned prefix",
-        "styled 1",
+        "annotated 0",
+        "annotated 1",
     ]
     assert store.read_artifact("context.json") is None
 
@@ -351,7 +341,7 @@ def test_context_uses_realigned_targets_instead_of_a_cached_previous_window(
             segments[0].target = "updated earlier target"
         storage.save_chapter(chapter)
 
-    monkeypatch.setattr(orchestrator._translation._docx_styles, "align_styles_after_batch", align)
+    monkeypatch.setattr(orchestrator._annotations, "align_annotations_after_batch", align)
     orchestrator.run(str(source))
 
     calls = [call for call in client.calls if call["operation"] == "translation.body"]

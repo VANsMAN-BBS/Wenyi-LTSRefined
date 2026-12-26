@@ -10,7 +10,6 @@ mod interface_zoom;
 mod ipc_error;
 mod library_choose;
 mod local_connection;
-mod migration;
 mod mutex;
 mod native_drop;
 mod native_export;
@@ -23,7 +22,6 @@ mod publish;
 mod system_open;
 #[cfg(any(windows, test))]
 mod uninstall;
-mod updates;
 mod window_state;
 
 use crate::mutex::lock;
@@ -355,10 +353,6 @@ fn main() {
         .manage(engine)
         .manage(interface_zoom::InterfaceZoom::new(&workspace))
         .manage(window_state::WindowState::new(&workspace))
-        .manage(updates::Updates::new())
-        .plugin(tauri_plugin_updater::Builder::new()
-            .pubkey(env!("WENYI_UPDATER_PUBLIC_KEY"))
-            .build())
         .manage(native_drop::Grants::default())
         .manage(native_export::Saves::default())
         .invoke_handler(tauri::generate_handler![
@@ -367,10 +361,6 @@ fn main() {
             native_drop::native_drop_upload,
             native_export::native_export_save,
             native_export::native_glossary_save,
-            updates::desktop_update_status,
-            updates::desktop_update_check,
-            updates::desktop_update_download,
-            updates::desktop_update_install,
             diagnostics_ui::desktop_diagnostics_status,
             diagnostics_ui::desktop_diagnostics_record,
             diagnostics_ui::desktop_diagnostics_detail,
@@ -457,7 +447,6 @@ fn main() {
             }
             setup_tray.store(background::install(app.handle())?, Ordering::SeqCst);
             let handle = app.handle().clone();
-            updates::check_on_startup(&handle);
             let monitor_handle = handle.clone();
             let monitor_engine = startup_engine.clone();
             let monitor_state = startup_state.clone();
@@ -467,9 +456,6 @@ fn main() {
                 let mut reported_exit = false;
                 let mut health_ticks = 0;
                 while !monitor_engine.closed.load(Ordering::SeqCst) {
-                    // Updates temporarily own closing and can restore this same engine.
-                    // Their owner manages notification admission synchronously;
-                    // this poll must not disarm an engine that just recovered.
                     if monitor_engine.closing.load(Ordering::SeqCst) {
                         reported_exit = false;
                         std::thread::sleep(std::time::Duration::from_millis(250));

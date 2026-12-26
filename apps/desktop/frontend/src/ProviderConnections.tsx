@@ -13,7 +13,6 @@ import { toast } from "@wenyi/ui/toast";
 import { credentialQuery, saveCredential, type CredentialStatus } from "./credentials";
 import { useDesktopI18n } from "./i18n";
 import { openProviderConsole } from "./providerConsole";
-import { guardCredentialWrite, updateCredentialSafety } from "./updateSafety";
 
 type Connection = { id: string; kind: string; saved: boolean };
 
@@ -157,11 +156,6 @@ function ConnectionRow({
   const open = expanded && ready && !entering;
   const typed = key !== "";
   useEffect(() => {
-    const draft = Symbol("connection-key");
-    updateCredentialSafety(draft, typed);
-    return () => updateCredentialSafety(draft, false);
-  }, [typed]);
-  useEffect(() => {
     if (!focus) return;
     ({ toggle, replace: replaceButton, input })[focus].current?.focus();
     setFocus(undefined);
@@ -221,7 +215,7 @@ function ConnectionRow({
     setUnverified(undefined);
     try {
       // Called directly so the key never enters the mutation cache.
-      await guardCredentialWrite(() => connect(secret));
+      await connect(secret);
     } catch (failure) {
       fail(errorMessage(failure, shared));
     } finally {

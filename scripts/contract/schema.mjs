@@ -2,7 +2,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import openapiTS, { astToString, COMMENT_HEADER } from "openapi-typescript";
 
@@ -13,7 +13,7 @@ if (!["--check", "--write"].includes(mode)) throw new Error("Use --check or --wr
 // only resolves with the workspace on PYTHONPATH.
 const sources = [
   { script: "scripts/contract/export_openapi.py", env: {}, target: "packages/shared-schema/src/api.d.ts" },
-  { script: "scripts/contract/export_desktop_openapi.py", env: { PYTHONPATH: "packages/core:packages/backend:apps/desktop/backend" }, target: "packages/shared-schema/src/desktop.d.ts" },
+  { script: "scripts/contract/export_desktop_openapi.py", env: { PYTHONPATH: ["packages/core", "packages/backend", "apps/desktop/backend"].join(delimiter) }, target: "packages/shared-schema/src/desktop.d.ts" },
 ];
 function run(command, args, env) {
   const result = spawnSync(command, args, { cwd: root, encoding: "utf8", env: { ...process.env, ...env } });

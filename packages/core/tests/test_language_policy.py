@@ -28,19 +28,17 @@ def test_profiles_keep_roles_and_scripts_separate():
     traditional = export("en", "zh-TW")
     assert traditional.export.language_tag == "zh-Hant"
     assert traditional.export.about_locale == "en"
-    assert export("vi", "en", "docx").export.target_font is None
-    assert export("en", "zh", "docx").export.target_font == "宋体"
+    assert export("en", "zh").export.about_locale == "zh"
 
 
-def test_explicit_on_never_bypasses_format():
+def test_invalid_export_format_and_bindings_are_rejected():
     context = PolicyContext("en", "zh", phase="export", format="epub")
-    with pytest.raises(ValueError, match="docx.chinese_font"):
-        resolve_policy(context, {"docx.chinese_font": OperationBinding(mode="on")})
-    off = resolve_policy(
-        replace(context, format="docx"), {"docx.chinese_font": OperationBinding(mode="off")}
-    )
-    assert not off.enabled("docx.chinese_font")
-    assert off.selection("docx.chinese_font").origins[-1] == "developer"
+    with pytest.raises(ValueError, match="Unknown language operation"):
+        resolve_policy(context, {"style.font": OperationBinding(mode="on")})
+    with pytest.raises(ValueError, match="Required language operation cannot be disabled"):
+        resolve_policy(context, {"export.language_metadata": OperationBinding(mode="off")})
+    with pytest.raises(ValueError, match="Unsupported language policy export format"):
+        resolve_policy(PolicyContext("en", "zh", phase="export", format="docx"))
 
 
 def test_unknown_operations_and_parameters_are_rejected():
@@ -49,27 +47,16 @@ def test_unknown_operations_and_parameters_are_rejected():
     with pytest.raises(ValueError, match="Unknown option"):
         resolve_policy(
             PolicyContext("ja", "zh"),
-            {"docx.chinese_font": OperationBinding(options={"made_up": "x"})},
+            {"prompt.language_rules": OperationBinding(options={"made_up": "x"})},
         )
 
 
-def test_bridge_does_not_select_native_layout_operations():
-    bridge = export("ja", "zh", "pdf", backend="babeldoc")
-    assert not bridge.enabled("docx.chinese_font")
-
-
-def test_fingerprints_exclude_export_options_from_paid_phases():
+def test_fingerprints_distinguish_paid_and_export_plans():
     ctx = PolicyContext("ja", "zh")
     a = resolve_policy(ctx)
-    b = resolve_policy(ctx, {"docx.chinese_font": OperationBinding(options={"font": "Arial"})})
+    b = resolve_policy(replace(ctx, bilingual=True, about_page=False))
     assert a.fingerprint == b.fingerprint
-    assert (
-        export(fmt="docx").fingerprint
-        != resolve_policy(
-            replace(ctx, phase="export", format="docx"),
-            {"docx.chinese_font": OperationBinding(options={"font": "Arial"})},
-        ).fingerprint
-    )
+    assert export(about_page=True).fingerprint != export(about_page=False).fingerprint
     assert a.to_dict()["fingerprint"] == a.fingerprint
 
 
@@ -111,8 +98,6 @@ def test_export_identity_binds_targets_and_output_choices_not_cache_timestamps(t
         ("review", "", True, False),
         ("export", "epub", True, True),
         ("export", "epub", False, False),
-        ("export", "txt", True, False),
-        ("export", "docx", True, False),
     ],
 )
 def test_about_page_copy_only_invalidates_enabled_epub_exports(
@@ -152,27 +137,23 @@ def test_sort_uses_stable_ids_and_rejects_invalid_graphs():
 
 def test_registry_is_immutable():
     with pytest.raises(TypeError):
-        cast(dict[str, OperationSpec], OPERATIONS)["oops"] = OPERATIONS["docx.chinese_font"]
+        cast(dict[str, OperationSpec], OPERATIONS)["oops"] = OPERATIONS["export.language_metadata"]
 
 
 def test_every_language_operation_has_an_implementation():
     """Writers and prompts implement every registered operation, with known model operations."""
     implementations = {**WRITER_OPERATIONS, "prompt.compose": PROMPT_OPERATIONS}
     validate_implementations(implementations, tuple(MODEL_OPERATIONS))
-    with pytest.raises(ValueError, match="docx.chinese_font at export.style"):
-        validate_implementations({**implementations, "export.style": ()}, tuple(MODEL_OPERATIONS))
+    with pytest.raises(ValueError, match="prompt.compose"):
+        validate_implementations({**implementations, "prompt.compose": ()}, tuple(MODEL_OPERATIONS))
 
 
 def test_recursive_inheritance_replaces_bindings_and_rejects_cycles(monkeypatch):
     profiles = {
-        "languages/en.json": {
-            "policy": {
-                "target": {"docx.chinese_font": {"mode": "auto", "options": {"font": "Arial"}}}
-            }
-        },
+        "languages/en.json": {"policy": {"target": {"export.language_metadata": {"mode": "auto"}}}},
         "languages/en-US.json": {
             "extends": "en",
-            "policy": {"target": {"docx.chinese_font": {"mode": "off"}}},
+            "policy": {"target": {"export.language_metadata": {"mode": "off"}}},
         },
         "languages/en-GB.json": {"extends": "en-US"},
     }
@@ -181,7 +162,9 @@ def test_recursive_inheritance_replaces_bindings_and_rejects_cycles(monkeypatch)
         "read_json",
         lambda path: read_json(path) if path not in profiles else deepcopy(profiles[path]),
     )
-    assert languages.profile("en-GB")["policy"]["target"]["docx.chinese_font"] == {"mode": "off"}
+    assert languages.profile("en-GB")["policy"]["target"]["export.language_metadata"] == {
+        "mode": "off"
+    }
     profiles["languages/en.json"]["extends"] = "en-GB"
     with pytest.raises(ValueError, match="cycle"):
         languages.profile("en-GB")
@@ -275,14 +258,16 @@ def test_pair_definitions_reject_invalid_fields(monkeypatch, policy):
         lambda path: {"policy": policy} if path == "pairs/ja__zh.json" else read_json(path),
     )
     with pytest.raises(ValueError):
-        export(fmt="docx")
+        export()
 
 
 def test_target_binding_can_refine_common_defaults_without_a_role_conflict(monkeypatch):
     def definition(path):
         data = read_json(path)
         if path == "languages/zh.json":
-            data["policy"]["target"]["export.language_metadata"] = {"mode": "on"}
+            data.setdefault("policy", {}).setdefault("target", {})["export.language_metadata"] = {
+                "mode": "on"
+            }
         return data
 
     monkeypatch.setattr(languages, "read_json", definition)

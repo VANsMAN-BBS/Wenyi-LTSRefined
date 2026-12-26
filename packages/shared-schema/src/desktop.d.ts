@@ -126,44 +126,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/desktop/external-credentials/mineru": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Status */
-        get: operations["status_desktop_external_credentials_mineru_get"];
-        /** Update */
-        put: operations["update_desktop_external_credentials_mineru_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/desktop/external-credentials/mineru/secret": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Reveal
-         * @description Return the manually saved key for the local owner; MINERU_API_KEY is never returned.
-         */
-        get: operations["reveal_desktop_external_credentials_mineru_secret_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/desktop/projects/import": {
         parameters: {
             query?: never;
@@ -243,7 +205,7 @@ export interface components {
         /** ExportRequest */
         ExportRequest: {
             /** Format */
-            format?: ("epub" | "txt" | "html" | "markdown" | "pdf" | "docx") | null;
+            format?: "epub" | null;
             /**
              * Bilingual
              * @default false
@@ -285,29 +247,6 @@ export interface components {
         LocationRequest: {
             /** Path */
             path: string;
-        };
-        /** MinerUCredentialSecret */
-        MinerUCredentialSecret: {
-            /** Secret */
-            secret: string | null;
-        };
-        /** MinerUCredentialStatus */
-        MinerUCredentialStatus: {
-            /**
-             * Mode
-             * @enum {string}
-             */
-            mode: "environment" | "manual";
-            /** Storage */
-            storage: ("system" | "session") | null;
-            /** Available */
-            available: boolean;
-            /** Environment */
-            environment: string;
-            /** System Storage Available */
-            system_storage_available: boolean;
-            /** Requires Key */
-            requires_key: boolean;
         };
         /** NativeExportPlan */
         NativeExportPlan: {
@@ -453,7 +392,7 @@ export interface operations {
     plan_glossary_desktop_projects__pid__glossary_plan_get: {
         parameters: {
             query?: {
-                format?: "json" | "csv" | "apkg";
+                format?: "json" | "csv";
             };
             header?: never;
             path: {
@@ -578,84 +517,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    status_desktop_external_credentials_mineru_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MinerUCredentialStatus"];
-                };
-            };
-        };
-    };
-    update_desktop_external_credentials_mineru_put: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** Secret */
-                    secret?: string | null;
-                    /**
-                     * Clear
-                     * @default false
-                     */
-                    clear?: boolean;
-                    /**
-                     * Storage
-                     * @default auto
-                     * @enum {string}
-                     */
-                    storage?: "auto" | "system" | "session";
-                };
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MinerUCredentialStatus"];
-                };
-            };
-        };
-    };
-    reveal_desktop_external_credentials_mineru_secret_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MinerUCredentialSecret"];
                 };
             };
         };

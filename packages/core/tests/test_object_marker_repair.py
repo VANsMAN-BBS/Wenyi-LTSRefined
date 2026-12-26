@@ -17,7 +17,7 @@ from wenyi_core.text.alignment.objects import object_marker
 
 
 @pytest.mark.parametrize("storage", [FileStorage, SqliteStorage])
-@pytest.mark.parametrize("metadata_key", ["epub_annotations", "pdf_annotations", "annotations"])
+@pytest.mark.parametrize("metadata_key", ["epub_annotations", "annotations"])
 @pytest.mark.parametrize("damage", ["missing", "duplicate", "unclosed"])
 def test_end_repair_shares_error_feedback_and_keeps_successful_objects(
     tmp_path, storage, metadata_key, damage
@@ -86,73 +86,6 @@ def test_end_repair_shares_error_feedback_and_keeps_successful_objects(
         service.repair_fallbacks(store)
         assert len(client.calls) == 1
         assert store.load_manifest()["chapters"][0]["status"] == "done"
-    finally:
-        store.close()
-
-
-@pytest.mark.parametrize("storage", [FileStorage, SqliteStorage])
-@pytest.mark.parametrize("failure", ["abstain", "rewrite", "provider"])
-def test_failed_repair_is_recorded_and_resumable_without_charging_again(tmp_path, storage, failure):
-    source = "Let be positive."
-    item = {
-        "id": "math:0",
-        "marker": object_marker("math:0", source),
-        "mode": "point",
-        "source_start": 4,
-        "source_end": 4,
-        "relation": "inline_object",
-        "protected": True,
-        "kind": "formula",
-        "object_source": "x",
-    }
-    store = storage(str(tmp_path / "book"))
-    store.save_chapter(
-        Chapter(
-            index=0,
-            segments=[
-                Segment(
-                    index=0,
-                    source=source,
-                    target="令为正数。",
-                    meta={"babeldoc_id": "0:0", "pdf_annotations": {"items": [item]}},
-                )
-            ],
-        )
-    )
-    store.save_manifest({"chapters": [{"index": 0, "status": "done"}]})
-
-    def answer(messages, *_):
-        data = json.loads(messages[-1]["content"].split("INPUT JSON:\n", 1)[1])
-        if failure == "provider":
-            raise RuntimeError("synthetic provider failure")
-        if failure == "abstain":
-            return json.dumps({"id": data["id"], "abstain": True})
-        return json.dumps(
-            {
-                "id": data["id"],
-                "search": "令为",
-                "replacement": f"改写{data['markers'][0]}",
-            }
-        )
-
-    client = FakeClient(handler=answer)
-    config = Config.from_dict({"llm": {"preset": "fake"}})
-    try:
-        AnnotationService(PipelineRuntime(config, client)).repair_fallbacks(store)
-        saved = store.load_chapter(0)
-        record = saved.segments[0].meta["pdf_annotations"]["object_repairs"]["math:0"]
-        assert record["status"] == "pending"
-        assert record["reason"]
-        assert record["errors"][0]["code"] == "missing_marker"
-        assert saved.segments[0].target == "令为正数。"
-        AnnotationService(PipelineRuntime(config, client)).repair_fallbacks(store)
-        assert len(client.calls) == 1
-        from wenyi_core.formats.ingest.pdf_babeldoc import _fillback_text, annotations_from_store
-
-        assert _fillback_text(saved.segments[0]) == "令为正数。"
-        payload = annotations_from_store(store, {"0:0": "令为正数。"})["0:0"]
-        assert payload["omitted_protected_objects"] == ["math:0"]
-        assert store.load_chapter(0) == saved
     finally:
         store.close()
 
@@ -230,58 +163,5 @@ def test_stale_note_in_object_paragraph_is_refreshed_with_object_repair(tmp_path
         rows = store.load_chapter(0).segments[0].meta["annotations"]["placements"]
         assert [row["target_start"] for row in rows] == [1, 1]
         assert len(client.calls) == 2
-    finally:
-        store.close()
-
-
-def test_pdf_directory_rows_forward_omissions_and_shift_valid_sibling(tmp_path):
-    from wenyi_core.formats.ingest.pdf_babeldoc import annotations_from_store
-
-    store = FileStorage(str(tmp_path / "book"))
-    store.save_manifest({"chapters": [{"index": 0, "status": "done"}]})
-    segments = []
-    for i in range(2):
-        source, text = "Use .", "使用。"
-        marker = object_marker(f"math:{i}", source)
-        item = {
-            "id": f"math:{i}",
-            "marker": marker,
-            "mode": "point",
-            "source_start": 4,
-            "source_end": 4,
-            "relation": "inline_object",
-            "protected": True,
-        }
-        placement = {
-            "id": item["id"],
-            "mode": "point",
-            "target_start": 2,
-            "target_end": 2,
-            "status": "aligned",
-        }
-        segments.append(
-            Segment(
-                index=i,
-                source=source,
-                target=text,
-                meta={
-                    "babeldoc_id": "0:0",
-                    "babeldoc_row": {"index": i, "count": 2},
-                    "pdf_annotations": {
-                        "items": [item],
-                        "target_digest": target_digest(text),
-                        "placements": [placement] if i else [],
-                    },
-                },
-            )
-        )
-    try:
-        store.save_chapter(Chapter(index=0, segments=segments))
-        payload = annotations_from_store(store, {"0:0": "使用。\n使用。"})["0:0"]
-        assert payload["protected_objects"]
-        assert payload["omitted_protected_objects"] == ["math:0"]
-        valid = [row for row in payload["placements"] if row["status"] == "aligned"]
-        assert valid[0]["target_start"] == valid[0]["target_end"] == 6
-        assert payload["target_digest"] == target_digest("使用。\n使用。")
     finally:
         store.close()

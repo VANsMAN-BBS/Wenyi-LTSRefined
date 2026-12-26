@@ -46,7 +46,6 @@ function ProjectExport({ pid }: { pid: string }) {
   });
   const formats = (project?.output_formats || []) as ExportFormat[];
   const fmt = formats.includes(format as ExportFormat) ? format : "";
-  const pdf = fmt === "pdf" || (!fmt && project?.fmt === "pdf" && formats.includes("pdf"));
   const create = useMutation({
     mutationFn: async () => {
       const options: ExportOptions = {
@@ -54,7 +53,7 @@ function ProjectExport({ pid }: { pid: string }) {
         bilingual,
         order: output.bilingual_order === "source_first" ? "source_first" : "target_first",
         about_page: output.about_page !== false,
-        preserve_source_style: !pdf && Boolean(output.bilingual_preserve_source_style),
+        preserve_source_style: Boolean(output.bilingual_preserve_source_style),
       };
       if (saveExport) {
         const saved = await saveExport(pid, options);
@@ -147,9 +146,6 @@ function ProjectExport({ pid }: { pid: string }) {
                 {tr("export.bilingual")}
               </label>
             </fieldset>
-            {bilingual && pdf && (
-              <p className="text-sm text-muted-foreground">{tr("export.pdfBilingualLayout")}</p>
-            )}
             {project?.fmt && !formats.length && (
               <p role="status" className="text-sm text-muted-foreground">
                 {tr("error.sourceNotReady")}{" "}

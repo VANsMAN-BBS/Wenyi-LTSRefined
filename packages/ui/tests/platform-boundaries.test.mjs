@@ -11,7 +11,7 @@ function files(directory) {
     entry.isDirectory() ? files(resolve(directory, entry.name)) : [resolve(directory, entry.name)],
   );
 }
-const nativeCode = /__TAURI|__WENYI_DESKTOP|isDesktop|native_drop_|native_export_|native_glossary_|desktop_update_|Desktop updates|桌面端更新|\/desktop\/credentials|System credential store|系统凭据库/;
+const nativeCode = /__TAURI|__WENYI_DESKTOP|isDesktop|native_drop_|native_export_|native_glossary_|\/desktop\/credentials|System credential store|系统凭据库/;
 const routeChunks = routeModules().map(path => basename(path));
 
 test("shared UI cannot import hosts or own platform transports/storage", () => {
@@ -32,7 +32,7 @@ test("shared UI cannot import hosts or own platform transports/storage", () => {
 });
 
 test("frontend modules have distinct names on case-insensitive filesystems", () => {
-  for (const directory of ["packages/ui/src", "apps/web/src", "apps/desktop/frontend/src"]) {
+  for (const directory of ["packages/ui/src", "apps/desktop/frontend/src"]) {
     const sources = files(resolve(root, directory)).filter((file) => /\.(ts|tsx)$/.test(file));
     assert(sources.length > 0, `The module-name check must scan ${directory}`);
     const modules = new Map();
@@ -44,23 +44,12 @@ test("frontend modules have distinct names on case-insensitive filesystems", () 
   }
 });
 
-test("production Web output contains no native bootstrap, IPC or vault UI", () => {
-  const artifacts = files(resolve(root, "apps/web/dist"));
-  assert(artifacts.some((file) => /wenyi-emblem-.*\.png$/.test(file)), "Web must emit the shared brand asset");
-  const outputs = artifacts.filter((file) => /\.(js|html)$/.test(file));
-  assert(outputs.length > 10, "Build Web before running bundle assertions");
-  for (const file of outputs)
-    assert(!nativeCode.test(readFileSync(file, "utf8")), `Native implementation found in ${file}`);
-  for (const route of routeChunks)
-    assert(outputs.some((file) => basename(file).includes(`${route}-`)), `${route} must remain a lazy chunk`);
-});
-
 test("Desktop independently includes the native adapters and keeps routes lazy", () => {
   const artifacts = files(resolve(root, "apps/desktop/frontend/dist"));
   assert(artifacts.some((file) => /wenyi-emblem-.*\.png$/.test(file)), "Desktop must emit the shared brand asset");
   const outputs = artifacts.filter((file) => /\.js$/.test(file));
   const code = outputs.map((file) => readFileSync(file, "utf8")).join("\n");
-  for (const marker of ["__WENYI_DESKTOP", "native_drop_upload", "native_export_save", "native_glossary_save", "/desktop/credentials", "desktop_update_status", "Desktop updates", "桌面端更新"])
+  for (const marker of ["__WENYI_DESKTOP", "native_drop_upload", "native_export_save", "native_glossary_save", "/desktop/credentials"])
     assert(code.includes(marker), `Desktop is missing ${marker}`);
   for (const route of routeChunks)
     assert(outputs.some((file) => basename(file).includes(`${route}-`)), `${route} must remain a lazy chunk`);

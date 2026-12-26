@@ -12,19 +12,20 @@ import shutil
 import sqlite3
 import uuid
 from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 from pathlib import Path, PureWindowsPath
 from threading import Lock
 from typing import TYPE_CHECKING, Any, BinaryIO, Iterator, Literal
 
 from fastapi import HTTPException
-from wenyi_backend.config_rebuild import load_bootstrap_defaults
 from wenyi_backend.context import ExportAdmission
 from wenyi_backend.errors import PROJECT_BUSY, PROJECT_NOT_FOUND, ApiError
 from wenyi_backend.ports.exports import export_transition
-from wenyi_core.config import Config
+from wenyi_core.config import Config, parse_config_yaml
 from wenyi_core.errors import SchemaTooNew
 from wenyi_core.files.io_path import plain_path, to_io_path
+from wenyi_core.storage.integrity import DatabaseIntegrityGuard
 
 from . import catalog, library_location, paths
 
@@ -44,6 +45,13 @@ class ProjectLocationUnavailable(ApiError):
 
 if TYPE_CHECKING:
     from wenyi_core.storage.sqlite import SqliteStorage
+
+
+class _StorageScope:
+    """Storage instances shared by one HTTP request or explicit task scope."""
+
+    def __init__(self) -> None:
+        self.storages: dict[tuple[str, bool], "SqliteStorage"] = {}
 
 
 def _now() -> str:
@@ -106,6 +114,12 @@ class LocalBackend:
         self._export_leases_lock = Lock()
         self._export_leases: dict[int, int] = {}
         self._removing_projects: set[str] = set()
+        # Successful quick_check results are remembered per database path for this
+        # process; the request scope below reuses connections within one request.
+        self._integrity_guard = DatabaseIntegrityGuard()
+        self._storage_scope: ContextVar[_StorageScope | None] = ContextVar(
+            f"wenyi_desktop_storage_scope_{id(self)}", default=None
+        )
         if not initialize:
             catalog.require_current(self.database)
             return
@@ -137,18 +151,10 @@ class LocalBackend:
                     WHERE json_extract(document, '$.status') IN ('pending','running');
                 CREATE TABLE IF NOT EXISTS application_settings (
                     id INTEGER PRIMARY KEY CHECK(id=1), document TEXT NOT NULL);
-                CREATE TABLE IF NOT EXISTS configuration_backups (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    project_id TEXT REFERENCES projects(id) ON DELETE CASCADE,
-                    document TEXT NOT NULL, removed TEXT NOT NULL,
-                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
                 CREATE TABLE IF NOT EXISTS progress (
                     id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
                     document TEXT NOT NULL);
             """)
-        from .config_rebuild import rebuild_saved_settings
-
-        rebuild_saved_settings(self)
 
     @contextmanager
     def transaction(
@@ -354,6 +360,27 @@ class LocalBackend:
             temporary.unlink(missing_ok=True)
         return destination
 
+    @contextmanager
+    def storage_scope(self) -> Iterator[None]:
+        """Share and close project storages for one request or task scope.
+
+        Callers inside the scope may still call ``close()`` as usual; that release is
+        deferred until the scope exits, which closes every thread's connection. A
+        nested scope reuses the outer owner.
+        """
+        if self._storage_scope.get() is not None:
+            yield
+            return
+        scope = _StorageScope()
+        token = self._storage_scope.set(scope)
+        try:
+            yield
+        finally:
+            self._storage_scope.reset(token)
+            for storage in scope.storages.values():
+                storage._defer_close = False
+                storage.close_all()
+
     def storage_for(
         self,
         pid: str,
@@ -379,17 +406,44 @@ class LocalBackend:
             # A store is only ever created for a project the catalog already has,
             # so this is the one place every project directory passes through.
             self.mark_project(pid)
+        scope = self._storage_scope.get()
+        key = (str(directory), bool(create))
+        if scope is not None:
+            cached = scope.storages.get(key)
+            if cached is None and not create:
+                # A write admission opens the writable store in this scope first;
+                # its subsequent project read reuses that connection instead of
+                # opening a second read-only store for the same project.
+                cached = scope.storages.get((str(directory), True))
+            if cached is not None:
+                if upgrade:
+                    cached.enable_upgrade()
+                return cached
         try:
-            return SqliteStorage(str(directory), create=create, upgrade=upgrade)
+            storage = SqliteStorage(
+                str(directory),
+                create=create,
+                upgrade=upgrade,
+                integrity_guard=self._integrity_guard,
+            )
         except SchemaTooNew as error:
             # A refused schema is a state the user has to see, not a server fault:
             # the route answers with a stable code and the sentence that names the
             # upgrade, so the project list and the page can both explain it.
             raise ApiError(PROJECT_SCHEMA_TOO_NEW, 409, error.message) from error
+        if scope is not None:
+            scope.storages[key] = storage
+            storage._defer_close = True
+        return storage
 
     def defaults(self) -> Config:
-        # Config() uses built-in defaults, never the CLI's cwd config.yaml.
-        return load_bootstrap_defaults(self.config_path) if self.config_path else Config()
+        # Config() uses built-in defaults; an explicit seed path is optionally read.
+        if self.config_path:
+            path = Path(self.config_path)
+            if path.is_file():
+                document = parse_config_yaml(path.read_text(encoding="utf-8"))
+                return Config.from_dict(document or {})
+        return Config()
 
     def _get(self, table, identity, connection=None):
         with self.transaction(connection, write=False) as conn:
@@ -539,8 +593,14 @@ class LocalBackend:
             storage = None
             try:
                 storage = self.storage_for(pid, create=False, locations=locations)
-                if storage.exists():
-                    manifest = storage.load_manifest()
+                manifest = (
+                    storage.load_manifest_if_exists()
+                    if hasattr(storage, "load_manifest_if_exists")
+                    else storage.load_manifest()
+                    if storage.exists()
+                    else None
+                )
+                if isinstance(manifest, dict):
                     project.update(
                         initialized=True,
                         title=manifest.get("title"),
@@ -665,9 +725,85 @@ class LocalBackend:
 
     def delete_project(self, pid: str) -> None:
         """Remove catalog records; remove_project owns permanent Desktop deletion."""
+        with self.transaction(write=False) as conn:
+            self._check_project_deletion(pid, conn)
+        self._unlink_project_glossary(pid)
         with self.transaction() as conn:
             self._check_project_deletion(pid, conn)
             conn.execute("DELETE FROM projects WHERE id=?", (pid,))
+
+    def glossary_catalog_path(self) -> Path:
+        return paths.glossary_catalog(self.workspace)
+
+    def open_glossary_catalog(self):
+        from wenyi_core.glossary.catalog import GlossaryCatalog
+
+        return GlossaryCatalog(self.glossary_catalog_path())
+
+    def _unlink_project_glossary(self, pid: str) -> None:
+        """Detach one project from shared libraries without deleting any library."""
+        path = self.glossary_catalog_path()
+        if not path.is_file():
+            return
+        from wenyi_core.glossary.catalog import GlossaryCatalog
+
+        with GlossaryCatalog(path, initialize=False) as catalog:
+            catalog.unlink_all_for_project(pid)
+
+    def glossary_snapshot_for_terms(self, pid: str, local_terms):
+        from wenyi_core.glossary.catalog import GlossaryCatalog, GlossarySnapshot
+
+        path = self.glossary_catalog_path()
+        if not path.is_file():
+            return GlossarySnapshot.create(pid, local_terms)
+        with GlossaryCatalog(path, initialize=False) as catalog:
+            return catalog.snapshot_project(pid, local_terms=local_terms)
+
+    def project_glossary_snapshot(self, pid: str):
+        """Capture local fixed terms plus enabled linked libraries for a task."""
+        storage = self.storage_for(pid, create=False)
+        try:
+            local_terms = storage.all_terms()
+        finally:
+            storage.close()
+        return self.glossary_snapshot_for_terms(pid, local_terms)
+
+    def pin_project_task_glossary(
+        self,
+        pid: str,
+        task_id: str,
+        *,
+        storage=None,
+        source_task_id: str | None = None,
+    ):
+        """Pin the task glossary inside the project DB; resume reuses the original pin."""
+        from wenyi_core.glossary.catalog import (
+            GlossaryPinMissing,
+            copy_task_glossary_overlay,
+            load_task_glossary_pin,
+            pin_task_glossary,
+        )
+
+        owned = storage is None
+        if storage is None:
+            storage = self.storage_for(pid, create=False)
+        try:
+            if source_task_id is not None:
+                snapshot = load_task_glossary_pin(storage, source_task_id)
+                if snapshot is None:
+                    raise GlossaryPinMissing(
+                        f"Task {source_task_id} has no pinned glossary snapshot; "
+                        f"cannot resume project {pid} without using the live glossary"
+                    )
+                saved = pin_task_glossary(storage, task_id, snapshot)
+                copy_task_glossary_overlay(storage, source_task_id, task_id)
+                return saved
+            local_terms = storage.all_terms()
+            snapshot = self.glossary_snapshot_for_terms(pid, local_terms)
+            return pin_task_glossary(storage, task_id, snapshot)
+        finally:
+            if owned:
+                storage.close()
 
     def _check_project_deletion(self, pid: str, connection: sqlite3.Connection) -> None:
         if any(
@@ -801,6 +937,7 @@ class LocalBackend:
         if not directory.exists():
             # Forget an unavailable project without creating a replacement store
             # or touching files if its drive reconnects during this operation.
+            self._unlink_project_glossary(pid)
             with self.transaction() as connection:
                 self._check_project_deletion(pid, connection)
                 exports = self._list("exports", pid=pid, connection=connection)
@@ -869,6 +1006,21 @@ class LocalBackend:
                 409, "Could not mark the project for deletion; retry after closing files using it"
             ) from error
 
+    def _close_scoped_project_storages(self, directory: Path) -> None:
+        """Release request-scoped connections before deleting a project directory.
+
+        Windows cannot remove SQLite files while our own handles remain open, and a
+        scoped storage normally defers ``close()`` until the request finishes.
+        """
+        scope = self._storage_scope.get()
+        if scope is None:
+            return
+        target = str(directory)
+        for key in [key for key in scope.storages if key[0] == target]:
+            storage = scope.storages.pop(key)
+            storage._defer_close = False
+            storage.close_all()
+
     def _finish_removal(self, pid: str, directory: Path) -> None:
         """Remove the marked directory, then the catalog row.
 
@@ -876,6 +1028,7 @@ class LocalBackend:
         retry after an interruption repeats only what is left: a directory that
         is already gone is skipped, and the row delete is a no-op once it ran.
         """
+        self._close_scoped_project_storages(directory)
         try:
             if directory.exists():
                 shutil.rmtree(directory)
@@ -885,6 +1038,7 @@ class LocalBackend:
             raise HTTPException(
                 409, "Could not remove project files; close files using this project and retry"
             ) from error
+        self._integrity_guard.invalidate(str(directory / "state.sqlite3"))
         self.delete_project(pid)
 
     def create_job(
@@ -1305,7 +1459,9 @@ class LocalBackend:
         # Only the OS lock is needed; do not open or initialize the domain database.
         if not self.project_dir(pid).is_dir():
             raise FileNotFoundError("Project export directory is missing")
-        storage = SqliteStorage(str(self.project_dir(pid)), create=False)
+        storage = SqliteStorage(
+            str(self.project_dir(pid)), create=False, integrity_guard=self._integrity_guard
+        )
         return storage.export_history_lock()
 
     def publish_export(
@@ -1380,12 +1536,6 @@ class LocalBackend:
                 old_file = export_path(root, name, old["path"])
                 if old_file is None:
                     raise OSError("Export resolves outside its owned directory")
-                if old["format"] == "html":
-                    assets = old_file.with_name(f"{old_file.stem}.assets")
-                    if export_path(root, name, str(assets)) is None:
-                        raise OSError("Export assets resolve outside their owned directory")
-                    if Path(to_io_path(assets)).exists():
-                        shutil.rmtree(to_io_path(assets))
                 Path(to_io_path(old_file)).unlink(missing_ok=True)
             except OSError:
                 log.warning("Could not remove expired export %s", old["id"], exc_info=True)
@@ -1413,12 +1563,10 @@ class LocalBackend:
         except Exception:
             log.warning("Could not reclaim exports after closing %s", export_id, exc_info=True)
 
-    def open_export(
-        self, pid: str, export_id: int, *, inline_html: bool = False
-    ) -> tuple[BinaryIO, Path]:
+    def open_export(self, pid: str, export_id: int) -> tuple[BinaryIO, Path]:
         from wenyi_backend.export_paths import export_path
 
-        from .local_export_files import ExportLease, html_document, open_regular
+        from .local_export_files import ExportLease, open_regular
 
         with self._export_history_lock(pid):
             self._reject_removing(pid)
@@ -1434,14 +1582,6 @@ class LocalBackend:
             )
             if file is None or not Path(to_io_path(file)).is_file():
                 raise FileNotFoundError("Completed export not found")
-            # Convert legacy multi-file history without changing published artifacts.
-            # Keep owned assets alive during conversion, without a catalog transaction.
-            if (
-                inline_html
-                and file.suffix == ".html"
-                and Path(to_io_path(file.with_suffix(".assets"))).exists()
-            ):
-                return html_document(file), file
             stream = open_regular(file)
             try:
                 leased = ExportLease(stream, lambda: self._release_export(pid, export_id))

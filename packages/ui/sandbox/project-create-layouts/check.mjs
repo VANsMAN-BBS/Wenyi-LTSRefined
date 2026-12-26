@@ -58,19 +58,18 @@ for (const [letter, filename] of [
       }
       await page.setViewportSize({ width: 1120, height: 800 });
 
-      await file.setInputFiles({ name: "empty.txt", mimeType: "text/plain", buffer: Buffer.alloc(0) });
+      await file.setInputFiles({ name: "empty.epub", mimeType: "application/epub+zip", buffer: Buffer.alloc(0) });
       await expect(notice).toContainText("非空原文文件");
       await expect(create).toBeDisabled();
       await file.setInputFiles({ name: "source.zip", mimeType: "application/zip", buffer: Buffer.from("fixture") });
       await expect(notice).toContainText("支持格式");
       await expect(create).toBeDisabled();
-      await file.setInputFiles({ name: "public.sample.docx", mimeType: "application/octet-stream", buffer: Buffer.from("Public fixture.") });
+      await file.setInputFiles({ name: "public.sample.epub", mimeType: "application/epub+zip", buffer: Buffer.from("Public fixture.") });
       await expect(name).toHaveValue("public.sample");
       await expect(create).toBeEnabled();
       await name.fill("自定义项目");
-      await file.setInputFiles({ name: "public.pdf", mimeType: "application/pdf", buffer: Buffer.from("Public PDF fixture.") });
+      await file.setInputFiles({ name: "another.epub", mimeType: "application/epub+zip", buffer: Buffer.from("Another fixture.") });
       await expect(name).toHaveValue("自定义项目");
-      await expect(page.getByLabel("PDF 解析器")).toBeVisible();
       await page.getByLabel("源语言", { exact: true }).selectOption("zh");
       await expect(create).toBeDisabled();
       await expect(notice).toContainText("源语言和目标语言不能相同");
@@ -88,13 +87,12 @@ for (const [letter, filename] of [
 
       const data = await page.evaluateHandle(() => {
         const transfer = new DataTransfer();
-        transfer.items.add(new File(["Public drop fixture."], "dropped.txt", { type: "text/plain" }));
+        transfer.items.add(new File(["Public drop fixture."], "dropped.epub", { type: "application/epub+zip" }));
         return transfer;
       });
       await page.locator("#source-zone").dispatchEvent("drop", { dataTransfer: data });
       await data.dispose();
-      await expect(page.locator("#source-title")).toHaveText("dropped.txt");
-      await expect(page.getByLabel("PDF 解析器")).toBeHidden();
+      await expect(page.locator("#source-title")).toHaveText("dropped.epub");
       await expect(name).toHaveValue("自定义项目");
       await page.keyboard.press("Escape");
       await expect(dialog).toBeHidden();

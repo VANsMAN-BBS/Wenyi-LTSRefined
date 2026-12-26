@@ -6,15 +6,15 @@ import { expectCardSurface, expectTokenColor } from "./color-helper";
 
 /** Whether the Desktop host must keep running this suite as well.
  *
- * Desktop adds Diagnostics and feedback and About categories; the assertions depend on the host argument.
+ * Desktop adds Diagnostics and feedback; the assertions depend on the host argument.
  */
 export const desktopHostSensitive = true;
 
 export function registerTests({
   manualKeys = false,
   categories = {
-    en: ["General", "Models & connections", "Stage models", "Workflow", "PDF", "Advanced"],
-    "zh-CN": ["通用", "模型与接口", "各阶段模型", "翻译流程", "PDF", "高级"],
+    en: ["General", "Models & connections", "Stage models", "Workflow", "Advanced"],
+    "zh-CN": ["通用", "模型与接口", "各阶段模型", "翻译流程", "高级"],
   },
 }: { manualKeys?: boolean; categories?: Record<"en" | "zh-CN", string[]> } = {}) {
 test.beforeEach(async ({ page }) => {
@@ -46,7 +46,7 @@ for (const theme of ["light", "dark"]) {
       await expect(providerHeading).toBeVisible();
       await expect(providerHeading).toHaveCSS("font-size", "14px");
       const reference = await providerHeading.evaluate(typography);
-      for (const path of ["/settings", "/settings/pdf", "/settings/advanced", `/projects/${pid}/settings`]) {
+      for (const path of ["/settings", "/settings/advanced", `/projects/${pid}/settings`]) {
         await page.goto(path);
         const headings = page.locator("main h2:visible, main h3:visible");
         await expect(headings.first()).toBeVisible();
@@ -855,7 +855,7 @@ for (const chinese of [false, true]) {
 
 test("global and project settings have no floating configuration actions", async ({ page }) => {
   for (const path of [
-    "/settings", "/settings/providers", "/settings/defaults", "/settings/workflow", "/settings/pdf",
+    "/settings", "/settings/providers", "/settings/defaults", "/settings/workflow",
     "/settings/advanced", `/projects/${pid}/settings`,
   ]) {
     await page.goto(path);

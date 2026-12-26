@@ -21,7 +21,6 @@ def test_catalog_credentials_and_projects_belong_to_the_explicit_root(tmp_path):
         pid = backend.create_project("Example", "en", "zh", {})
         assert backend.project_dir(pid).parent == root / "projects"
         assert paths.instance_lock(root).parent == root / "locks"
-        assert paths.plugins(root).is_relative_to(root / "runtime")
         assert paths.diagnostics(root) == root / "logs"
     finally:
         backend.close()

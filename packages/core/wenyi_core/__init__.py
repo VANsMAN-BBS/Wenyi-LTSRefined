@@ -29,7 +29,6 @@ if TYPE_CHECKING:
     from .engine import Engine
     from .formats.book_export import BookExport
     from .formats.documents import read, write
-    from .formats.pdf_bridge.settings import PdfBridge
     from .llm.connection import Model, Reply
     from .pipeline.workflow import BookResult, BookWorkflow
     from .project import Batch, Project
@@ -92,7 +91,6 @@ __all__ = [
     "ModelStep",
     "NoteWindow",
     "OBJECT_CHAR",
-    "PdfBridge",
     "Placeholder",
     "Polisher",
     "PrecisionError",
@@ -156,7 +154,6 @@ _EXPORTS = {
     "ModelStep": "steps.base",
     "NoteWindow": "steps.terms",
     "OBJECT_CHAR": "text.richtext",
-    "PdfBridge": "formats.pdf_bridge.settings",
     "Placeholder": "text.richtext",
     "Polisher": "steps.polisher",
     "PrecisionError": "steps.precision",

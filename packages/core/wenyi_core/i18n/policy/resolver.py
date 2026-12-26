@@ -166,16 +166,9 @@ def resolve_policy(
         raise ValueError("Unsupported bilingual output order")
     overrides = overrides or {}
     validate_bindings(overrides)
-    if context.phase == "export" and context.format not in (
-        "epub",
-        "docx",
-        "html",
-        "txt",
-        "markdown",
-        "pdf",
-    ):
+    if context.phase == "export" and context.format != "epub":
         raise ValueError(f"Unsupported language policy export format: {context.format}")
-    if context.backend not in {"native", "babeldoc"}:
+    if context.backend != "native":
         raise ValueError(f"Unsupported language policy backend: {context.backend}")
     bindings: dict[str, tuple[OperationBinding, tuple[str, ...]]] = {
         "prompt.language_rules": (OperationBinding(), ("common",)),
@@ -287,18 +280,9 @@ def resolve_policy(
     )
     order = {spec.id: i for i, spec in enumerate(ordered)}
     selections.sort(key=lambda op: (not op.enabled, order.get(op.id, 0), op.id))
-    font = next(
-        (
-            dict(op.options)["font"]
-            for op in selections
-            if op.id == "docx.chinese_font" and op.enabled
-        ),
-        None,
-    )
     export = ExportOptions(
         metadata["language_tag"],
         metadata["about_locale"],
-        font,
     )
     templates = _templates(context)
     rules = {} if context.phase == "export" else _rules(context, source, target)

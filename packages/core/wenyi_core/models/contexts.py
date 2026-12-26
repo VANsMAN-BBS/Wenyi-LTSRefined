@@ -1,8 +1,8 @@
 """Pure projection of format-owned annotations into read-only model references.
 
-Adapters provide ``annotations`` metadata with source_length and ordered items.
-Existing EPUB/PDF keys remain readable without migrating saved projects. An object
-item uses relation=inline_object, target_key, marker and clean-source point offsets;
+Adapters provide ``annotations``/``epub_annotations`` metadata with source_length and
+ordered items. An object item uses relation=inline_object, target_key, marker and
+clean-source point offsets;
 its content comes from registry source_blocks or an embedded object_source.
 Consumers receive target_key/source and, for objects, marker/source_offset. They
 never need to inspect the originating format or its restoration data.
@@ -19,7 +19,7 @@ OBJECT_RELATION = "inline_object"
 
 def annotation_metadata(segment: Segment) -> dict[str, Any] | None:
     """Select canonical metadata, with legacy names confined to this compatibility boundary."""
-    for key in ("annotations", "epub_annotations", "pdf_annotations"):
+    for key in ("annotations", "epub_annotations"):
         metadata = segment.meta.get(key)
         if isinstance(metadata, dict):
             return metadata

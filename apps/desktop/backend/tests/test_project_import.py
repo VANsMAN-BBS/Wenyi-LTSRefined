@@ -57,7 +57,7 @@ def test_source_identity_is_required_before_any_copy(tmp_path, issue):
     elif issue == "missing":
         source.unlink()
     else:
-        (directory / "source-second.txt").write_bytes(source.read_bytes())
+        (directory / "source-second.epub").write_bytes(source.read_bytes())
     with TestClient(create_app(tmp_path / "data")) as client:
         response = client.post("/desktop/projects/import", json={"path": str(directory)})
         assert response.status_code == 422

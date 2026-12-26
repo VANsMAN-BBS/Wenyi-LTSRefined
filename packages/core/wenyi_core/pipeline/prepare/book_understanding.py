@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from wenyi_core import Analyst, chapter_texts
 from wenyi_core.config import Config
 from wenyi_core.events import ProgressFn
-from wenyi_core.formats.documents import paragraph_units
+from wenyi_core.formats.units import paragraph_units
 from wenyi_core.i18n.policy.models import content_hash
 from wenyi_core.llm.routing import inference_snapshot
 from wenyi_core.models import Chapter

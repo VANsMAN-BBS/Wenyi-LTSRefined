@@ -175,19 +175,12 @@ def _legacy_meta_state(source):
     return document, segment.source
 
 
-@pytest.mark.parametrize("out_format", ["epub", "html"])
-def test_state_saved_from_stale_meta_decoding_still_exports(tmp_path, out_format):
-    source, output = tmp_path / "source.epub", tmp_path / f"output.{out_format}"
+def test_state_saved_from_stale_meta_decoding_still_exports(tmp_path):
+    source, output = tmp_path / "source.epub", tmp_path / "output.epub"
     document, legacy = _legacy_meta_state(source)
     _export(document, source, output, tmp_path, bilingual=True)
-    if out_format == "epub":
-        reopened = read_epub(output, "zh", "en")
-        assert [seg.source for seg in reopened.chapters[0].segments] == [TARGET, legacy]
-    else:
-        page = BeautifulSoup(output.read_text(encoding="utf-8"), "html.parser")
-        target, source_node = page.find(id="text"), page.select_one(".tn-source")
-        assert target is not None and target.get_text() == TARGET
-        assert source_node is not None and source_node.get_text() == legacy
+    reopened = read_epub(output, "zh", "en")
+    assert [seg.source for seg in reopened.chapters[0].segments] == [TARGET, legacy]
 
 
 def test_stale_meta_fallback_still_rejects_changed_source(tmp_path):
@@ -198,9 +191,8 @@ def test_stale_meta_fallback_still_rejects_changed_source(tmp_path):
         _export(document, source, output, tmp_path)
 
 
-@pytest.mark.parametrize("out_format", ["epub", "html"])
-def test_commented_meta_does_not_reject_old_saved_state(tmp_path, monkeypatch, out_format):
-    source, output = tmp_path / "source.epub", tmp_path / f"output.{out_format}"
+def test_commented_meta_does_not_reject_old_saved_state(tmp_path, monkeypatch):
+    source, output = tmp_path / "source.epub", tmp_path / "output.epub"
     raw = _page(RUSSIAN, FAKE_META).encode()
     _write_book(source, raw)
     # Reproduce the legacy Python decode and annotation, without current native ingest.
@@ -227,16 +219,10 @@ def test_commented_meta_does_not_reject_old_saved_state(tmp_path, monkeypatch, o
         },
     )
     _export(document, source, output, tmp_path, bilingual=True)
-    if out_format == "epub":
-        assert [s.source for s in read_epub(output, "zh", "ru").chapters[0].segments] == [
-            TARGET,
-            RUSSIAN,
-        ]
-    else:
-        page = BeautifulSoup(output.read_text(encoding="utf-8"), "html.parser")
-        target, source_node = page.find(id="text"), page.select_one(".tn-source")
-        assert target is not None and target.get_text() == TARGET
-        assert source_node is not None and source_node.get_text() == RUSSIAN
+    assert [s.source for s in read_epub(output, "zh", "ru").chapters[0].segments] == [
+        TARGET,
+        RUSSIAN,
+    ]
 
 
 @pytest.mark.parametrize("encoding", ["utf-16-le", "utf-16-be"])

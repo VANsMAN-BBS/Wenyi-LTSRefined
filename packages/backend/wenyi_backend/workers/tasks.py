@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from functools import wraps
 
-from wenyi_core.formats.pdf_bridge.connection import use_bridge_connection
-
 from ..context import current_context, use_context
 from ..execution import exporting, runner
 from ..execution.bindings import export_dependencies, workflow_dependencies
@@ -20,10 +18,7 @@ def _worker_entry(function):
         secret = getattr(ctx.get("backend"), "api_token", None)
         if not verify_task(function.__name__, kwargs, signature, secret):
             raise ValueError(f"Rejecting unsigned or tampered {function.__name__} payload")
-        with (
-            use_context(ctx["backend"]),
-            use_bridge_connection(ctx["backend"].babeldoc_connection),
-        ):
+        with use_context(ctx["backend"]):
             return await function(ctx, **kwargs)
 
     return run

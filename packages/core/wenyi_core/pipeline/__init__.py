@@ -10,7 +10,7 @@ is a working workflow of your own, and ``wenyi_core`` never depends on it.
                       choice of what to translate, which preparation and export share
     prepare/          source parsing, language detection, prescan and book synthesis
     translate/        batches, polishing, terminology, titles and precision drafts
-    annotate/         EPUB annotation alignment and DOCX style placement
+    annotate/         EPUB annotation alignment
     review/           read-only shadow review: chunks, rounds, checkpoints and results
     autofix/          verified publication of Review Autofix revisions
     finalize/         live and snapshot export

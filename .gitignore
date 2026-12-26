@@ -8,8 +8,9 @@ dist/
 *.spec
 state/
 *.db
-# CLI diagnostics and rotated backups beside selected configuration files.
-**/logs/wenyi-cli-*.log*
+# Desktop diagnostics and rotated logs; root logs are local runtime output.
+**/logs/wenyi-desktop-*.log*
+/logs/
 .DS_Store
 *.zh.epub
 *.zh.txt
@@ -26,11 +27,8 @@ explore/
 *.azw3
 *.pdf
 *.html
-!/apps/web/tests/select-harness.html
 !/apps/desktop/frontend/tests/select-harness.html
-!/apps/web/tests/notifications-harness.html
 !/apps/desktop/frontend/tests/notifications-harness.html
-!/apps/web/sandbox.html
 *.srt
 *.docx
 *.wenyi
@@ -38,12 +36,10 @@ explore/
 # Root Cargo workspace build directory.
 /target/
 
-# Web workspace artifacts.
+# Frontend workspace artifacts.
 node_modules/
 .next/
 .turbo/
-/docs/.vitepress/cache/
-/docs/.vitepress/.temp/
 .env
 .env.local
 data/
@@ -72,7 +68,15 @@ local_references
 
 # Generated TypeScript build metadata and compiled tooling configuration.
 *.tsbuildinfo
-/apps/web/vite.config.js
-/apps/web/vite.config.d.ts
-/apps/web/playwright.config.js
-/apps/web/playwright.config.d.ts
+
+# Private maintenance/audit material and local agent instructions (never publish).
+maintenance/
+.agents/
+AGENTS.md
+
+# Local build caches and generated artifacts.
+.ruff_cache/
+codespell/
+apps/desktop/sidecar/
+**/_epub_native*.pyd
+**/_epub_native*.dll

@@ -75,7 +75,9 @@ def test_desktop_schema_is_generated_offline_and_deterministically():
     schema = json.loads(first)
     assert "/desktop/credentials" in schema["paths"]
     assert "/desktop/projects/{pid}/exports/{export_id}/content" in schema["paths"]
-    assert {"CredentialStatus", "MinerUCredentialStatus"} <= set(schema["components"]["schemas"])
+    schemas = set(schema["components"]["schemas"])
+    assert "CredentialStatus" in schemas
+    assert "MinerUCredentialStatus" not in schemas
 
 
 def test_desktop_schema_does_not_repeat_the_shared_contract():

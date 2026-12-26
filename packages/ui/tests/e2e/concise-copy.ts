@@ -130,7 +130,7 @@ for (const locale of ["en", "zh-CN"] as const) {
             ? Array.from({ length: 7 }, (_, index) => ({
                 id: 7 - index,
                 project_id: pid,
-                format: "txt",
+                format: "epub",
                 status: "done",
                 size: 100,
                 created_at: "2026-09-17T12:00:00Z",

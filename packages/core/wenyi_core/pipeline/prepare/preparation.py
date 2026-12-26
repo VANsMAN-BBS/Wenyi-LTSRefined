@@ -7,8 +7,6 @@ configured. Share pure language normalization with Runtime through top-level i18
 
 from __future__ import annotations
 
-import os
-from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from wenyi_core import Unit, detect_language, sample_text
@@ -49,14 +47,8 @@ class LanguageDetectionError(ValueError):
 class PreparationService:
     """Domain service for state lookup, parsing, initialization and book understanding."""
 
-    def __init__(
-        self,
-        runtime: PipelineRuntime,
-        *,
-        mineru_token_resolver: Callable[[], str | None] | None = None,
-    ):
+    def __init__(self, runtime: PipelineRuntime):
         self._runtime = runtime
-        self._mineru_token_resolver = mineru_token_resolver
         self._understanding = BookUnderstandingService(
             runtime.config, runtime.analyst, runtime.usage
         )
@@ -86,10 +78,7 @@ class PreparationService:
         *,
         progress: ProgressFn | None = None,
     ) -> Storage:
-        """Parse input and locate state; initialize first runs under the book lock.
-        PDF state follows the filename, allowing manifest checks before repeated external
-        conversion. The derived source EPUB is stored separately from the original PDF.
-        """
+        """Parse an EPUB input and locate state; initialize first runs under the book lock."""
         self._runtime.require_glossary_note_access()
         if self._runtime.storage is not None:
             store = self._runtime.storage
@@ -103,16 +92,12 @@ class PreparationService:
         with store.lock():
             if store.exists():
                 return self._resume_existing(store, input_path)
-            if os.path.splitext(input_path)[1].lower() == ".pdf":
-                # Preserve the source identity and event history when conversion fails.
-                store.begin_initialization(source_hash)
             doc = parse_document(
                 store,
                 input_path,
                 self._runtime.config,
                 expected_sha256=source_hash,
                 progress=progress,
-                mineru_token_resolver=self._mineru_token_resolver,
             )
             return self._prepare_locked(
                 doc,

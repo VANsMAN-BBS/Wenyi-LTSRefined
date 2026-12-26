@@ -1,5 +1,4 @@
 import type { Page } from "@playwright/test";
-import type { desktopComponents } from "@wenyi/shared-schema";
 import type { Output } from "../src/api/types";
 
 export const pid = "book-1";
@@ -22,7 +21,7 @@ export const project = {
   total_word_count: 24,
   done_chapters: 3,
   source_meta: {},
-  output_formats: ["epub", "txt", "html", "markdown", "docx"],
+  output_formats: ["epub"],
 } satisfies Output<"ProjectDetail">;
 // Specs build their own chapter variants from this base; keep it free of
 // presentation-only fields so overrides stay fully deterministic.
@@ -38,7 +37,7 @@ const extraProjects = [
     id: "book-2",
     name: projectNames["book-2"],
     title: "試験稿",
-    fmt: "docx",
+    fmt: "epub",
     source_lang: "ja",
     target_lang: "zh",
     status: "translating",
@@ -51,7 +50,7 @@ const extraProjects = [
     id: "book-3",
     name: projectNames["book-3"],
     title: "Short story sample",
-    fmt: "text",
+    fmt: "epub",
     source_lang: "en",
     target_lang: "zh",
     status: "done",
@@ -127,7 +126,6 @@ export const effective = {
     review_autofix: true,
     annotation_alignment: true,
     review_concurrency: 4,
-    pdf_backend: "mineru",
   },
   output: { about_page: true },
 };
@@ -161,12 +159,8 @@ export const capabilities = {
     { code: "en", name: "英语" },
     { code: "ja", name: "日语" },
   ],
-  input_formats: ["epub", "docx", "txt", "pdf"],
-  output_formats: ["epub", "txt", "html", "markdown", "docx", "pdf"],
-  pdf: {
-    backends: ["mineru", "babeldoc"],
-    export_backends: ["babeldoc"],
-  },
+  input_formats: ["epub"],
+  output_formats: ["epub"],
   providers: ["deepseek"],
   default_models: { deepseek: "deepseek-flash", gemini: "gemini-3.6-flash" },
   operations: modelOperations.map(spec => ({
@@ -191,10 +185,6 @@ function tableData(): Record<string, unknown> {
   return {
     "/capabilities": capabilities,
     "/settings": globalConfiguration,
-    "/desktop/external-credentials/mineru": {
-      mode: "manual", storage: null, available: false, environment: "MINERU_API_KEY",
-      system_storage_available: false, requires_key: true,
-    } satisfies Required<desktopComponents["schemas"]["MinerUCredentialStatus"]>,
     "/strategies/templates": [
       {
         name: "标准翻译",

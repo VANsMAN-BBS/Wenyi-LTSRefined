@@ -7,6 +7,7 @@ from a workspace development environment. Build dependencies never enter the run
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import queue
@@ -18,13 +19,14 @@ import threading
 import time
 import urllib.error
 import urllib.request
+import zipfile
 from importlib.metadata import version
 from importlib.util import find_spec
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 DESTINATION = ROOT / "apps/desktop/sidecar"
-EXCLUDED_MODULES = ("wenyi_api", "wenyi_cli", "psycopg", "psycopg_pool", "arq", "redis")
+EXCLUDED_MODULES: tuple[str, ...] = ()
 
 
 def verify_bundle(directory: Path) -> None:
@@ -49,7 +51,7 @@ def verify_bundle(directory: Path) -> None:
         normalized = package.replace("-", "_")
         metadata = list(internal.glob(f"{normalized}-*.dist-info/METADATA"))
         assert len(metadata) == 1, f"Missing {package} metadata"
-        assert f"Version: {version(package)}\n" in metadata[0].read_text()
+        assert f"Version: {version(package)}\n" in metadata[0].read_text(encoding="utf-8")
         licenses = metadata[0].parent / "licenses"
         assert (licenses / "LICENSE").read_bytes() == (ROOT / "LICENSE").read_bytes(), package
         if package == "wenyi-core":
@@ -195,20 +197,58 @@ def smoke_launch(
             raise
 
 
+def _smoke_epub() -> bytes:
+    """Small valid EPUB used to test the packaged parser without external files."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("mimetype", "application/epub+zip", compress_type=zipfile.ZIP_STORED)
+        archive.writestr(
+            "META-INF/container.xml",
+            '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0">'
+            '<rootfiles><rootfile full-path="OEBPS/content.opf" '
+            'media-type="application/oebps-package+xml"/></rootfiles></container>',
+        )
+        archive.writestr(
+            "OEBPS/content.opf",
+            '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid">'
+            '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
+            '<dc:identifier id="uid">smoke</dc:identifier><dc:title>Offline packaging smoke</dc:title>'
+            "<dc:language>en</dc:language></metadata>"
+            '<manifest><item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/>'
+            '<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>'
+            '</manifest><spine><itemref idref="ch1"/></spine></package>',
+        )
+        archive.writestr(
+            "OEBPS/ch1.xhtml",
+            '<html xmlns="http://www.w3.org/1999/xhtml" '
+            'xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Chapter 1</title></head>'
+            "<body><h1>Chapter 1</h1><p>A small synthetic paragraph tests the packaged "
+            "tokenizer and EPUB parser.</p></body></html>",
+        )
+        archive.writestr(
+            "OEBPS/nav.xhtml",
+            '<html xmlns="http://www.w3.org/1999/xhtml" '
+            'xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Contents</title></head>'
+            '<body><nav epub:type="toc"><ol><li><a href="ch1.xhtml">Chapter 1</a></li>'
+            "</ol></nav></body></html>",
+        )
+    return buffer.getvalue()
+
+
 def smoke_parse(base_url: str, token: str) -> None:
-    """Upload synthetic text and wait for the real background parser, without an LLM."""
+    """Upload a synthetic EPUB and wait for the real background parser, without an LLM."""
     boundary = secrets.token_hex(16)
     project = json.dumps(
         {"name": "Offline packaging smoke", "source_lang": "en", "target_lang": "zh"}
     )
-    payload = (
+    epub = _smoke_epub()
+    prefix = (
         f'--{boundary}\r\nContent-Disposition: form-data; name="project"\r\n\r\n'
         f"{project}\r\n--{boundary}\r\n"
-        'Content-Disposition: form-data; name="file"; filename="synthetic.txt"\r\n'
-        "Content-Type: text/plain\r\n\r\n"
-        "Chapter 1\n\nA small synthetic paragraph tests the packaged tokenizer.\n"
-        f"\r\n--{boundary}--\r\n"
+        'Content-Disposition: form-data; name="file"; filename="synthetic.epub"\r\n'
+        "Content-Type: application/epub+zip\r\n\r\n"
     ).encode()
+    payload = prefix + epub + f"\r\n--{boundary}--\r\n".encode()
     # Do not let the invoking shell's proxy affect loopback requests either.
     http = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     headers = {"Authorization": f"Bearer {token}"}
@@ -227,7 +267,7 @@ def smoke_parse(base_url: str, token: str) -> None:
         try:
             with http.open(request, timeout=10) as response:
                 preview = json.load(response)
-            assert preview["fmt"] == "text"
+            assert preview["fmt"] == "epub"
             assert preview["chapter_count"] > 0 and preview["total_word_count"] > 0
             return
         except urllib.error.HTTPError as error:
@@ -282,8 +322,6 @@ def build() -> None:
             "wenyi-desktop",
             "--collect-data",
             "wenyi_core",
-            "--collect-data",
-            "latex2mathml",
             "--collect-submodules",
             "wenyi_core.llm.providers",
             # ``from wenyi_core import Translator`` resolves the step when it is first used.
@@ -311,7 +349,7 @@ def build() -> None:
     )
     print(
         "Desktop sidecar: metadata, resources, version handshake, diagnostics, "
-        "offline TXT parse/preview, shutdown and startup failure verified."
+        "offline EPUB parse/preview, shutdown and startup failure verified."
     )
 
 

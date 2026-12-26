@@ -170,7 +170,7 @@ def test_redis_failure_does_not_interrupt_the_workflow():
 
 
 def test_redis_failure_is_logged_instead_of_swallowed(caplog):
-    from wenyi_backend.emitters import RedisEmitter
+    from wenyi_backend.emitters import ProgressEmitter
 
     class OfflineRedis(MemoryRedis):
         def set(self, key, value, ex):
@@ -188,7 +188,7 @@ def test_redis_failure_is_logged_instead_of_swallowed(caplog):
 
     caplog.clear()
     with caplog.at_level("WARNING"):
-        RedisEmitter(OfflineRedis(), "book", "run").emit(TranslationEvent(kind="progress"))
+        ProgressEmitter(OfflineRedis(), "book", "run").emit(TranslationEvent(kind="progress"))
 
     records = [record for record in caplog.records if record.name == "wenyi_backend.emitters"]
     assert [record.levelname for record in records] == ["WARNING"]

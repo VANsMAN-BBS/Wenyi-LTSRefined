@@ -45,6 +45,7 @@ async def start_job(
         raise HTTPException(422, "unsupported task kind")
     params = dict(params or {})
     params.pop("config_snapshot", None)
+    resume_pin_task_id = params.pop("_glossary_resume_task_id", None)
     with project_write(pid, projects, storage_for) as (project, _storage):
         if not project.get("source_path"):
             raise HTTPException(409, "upload a source file first")
@@ -54,6 +55,21 @@ async def start_job(
             # owns this project; reuse it instead of dispatching a duplicate.
             return {"job_id": active, "project_id": pid, "kind": kind}
         run_id = uuid4().hex
+        pin_glossary = getattr(projects, "pin_project_task_glossary", None)
+        if kind in {"translation", "review"} and callable(pin_glossary):
+            try:
+                pin_glossary(
+                    pid,
+                    run_id,
+                    storage=_storage,
+                    source_task_id=resume_pin_task_id,
+                )
+            except Exception as error:
+                from wenyi_core.glossary.catalog import GlossaryCatalogError
+
+                if isinstance(error, GlossaryCatalogError):
+                    raise ApiError("glossary_pin_unavailable", 409, str(error)) from error
+                raise
         try:
             snapshot = runtime_document(config_for(project))
         except ValueError as error:

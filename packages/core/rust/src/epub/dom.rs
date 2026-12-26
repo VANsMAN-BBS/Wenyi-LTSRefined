@@ -393,10 +393,6 @@ impl Dom {
         self.html(0)
     }
 
-    pub fn inner_html(&self, id: Id) -> String {
-        self.serialize_nodes(self.children(id).iter().copied(), false)
-    }
-
     pub fn xml(&self, id: Id) -> String {
         self.serialize(id, true)
     }

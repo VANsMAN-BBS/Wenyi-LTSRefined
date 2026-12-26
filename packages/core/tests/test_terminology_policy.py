@@ -12,9 +12,9 @@ def config(source="en", target="zh", **flags):
 
 
 def test_retired_experiment_and_default_config_compatibility():
-    assert PipelineConfig.model_validate({"terminology_context": False}) == PipelineConfig()
-    with pytest.raises(ValueError, match="has been removed"):
-        PipelineConfig.model_validate({"terminology_context": True})
+    for value in (False, True):
+        with pytest.raises(ValueError, match="terminology_context"):
+            PipelineConfig.model_validate({"terminology_context": value})
     assert "terminology.context" not in OPERATIONS
     for enabled in (0, 1):
         selected = config(glossary_note_workers=enabled)

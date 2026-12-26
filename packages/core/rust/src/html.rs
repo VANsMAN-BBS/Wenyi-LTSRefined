@@ -1,10 +1,8 @@
-//! Standalone HTML planning and conservative native markup transformations.
+//! Native HTML helpers shared by the EPUB parser and template backfill.
 //!
 //! Python's tolerant HTML tree is still authoritative. Only canonical trees
 //! qualify for native serialization. Paired and rich backfill have additional
 //! compatibility checks in `paired`.
-
-mod ingest;
 
 use std::collections::HashMap;
 
@@ -198,54 +196,6 @@ fn html_backfill_plain(py: Python<'_>, template: &str, edits: Vec<PlainEdit>) ->
     })
 }
 
-#[pyfunction]
-fn html_present(
-    py: Python<'_>,
-    html: &str,
-    language: &str,
-    style_id: &str,
-    css: &str,
-) -> Option<String> {
-    py.detach(|| {
-        let mut dom = canonical(html)?;
-        let root = dom.direct(0, "html")?;
-        let head = dom.direct(root, "head")?;
-        let body = dom.direct(root, "body")?;
-        // Optional shells and loose siblings still need html_document_soup's
-        // exact recovery policy for choosing head/body contents.
-        if dom.children(root) != [head, body] {
-            return None;
-        }
-        let metas: Vec<_> = dom
-            .tags(head)
-            .filter(|&id| {
-                dom.name(id) == "meta"
-                    && (dom.attr(id, "charset").is_some()
-                        || dom
-                            .attr(id, "http-equiv")
-                            .is_some_and(|v| v.eq_ignore_ascii_case("content-type")))
-            })
-            .collect();
-        for id in metas {
-            dom.detach(id);
-        }
-        let charset = dom.tag("meta");
-        dom.set(charset, "charset", "utf-8");
-        dom.prepend(head, charset);
-        if !css.is_empty() && !dom.tags(0).any(|id| dom.attr(id, "id") == Some(style_id)) {
-            let style = dom.tag("style");
-            dom.set(style, "id", style_id);
-            dom.append_text(style, css);
-            dom.append(head, style);
-        }
-        dom.set(root, "lang", language);
-        if dom.attr(root, "xml:lang").is_some() {
-            dom.set(root, "xml:lang", language);
-        }
-        Some(dom.html(0))
-    })
-}
-
 type MediaEdit = (Id, &'static str, Vec<(String, String)>);
 
 fn media_plan(dom: &Dom) -> Vec<MediaEdit> {
@@ -330,12 +280,10 @@ fn html_inline_media(
 }
 
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
-    ingest::register(m)?;
     m.add_function(wrap_pyfunction!(html_regions, m)?)?;
     m.add_function(wrap_pyfunction!(html_normalize_text, m)?)?;
     m.add_function(wrap_pyfunction!(html_backfill_plain, m)?)?;
     m.add_function(wrap_pyfunction!(paired::html_backfill_paired, m)?)?;
-    m.add_function(wrap_pyfunction!(html_present, m)?)?;
     m.add_function(wrap_pyfunction!(html_inline_media, m)?)?;
     Ok(())
 }

@@ -45,3 +45,25 @@ export type ReviewLocation = components["schemas"]["ReviewLocation"];
 export type Workflow = Output<"WorkflowOut">;
 export type UploadPreview = Output<"UploadPreview">;
 export type AnalysisPayload = Output<"AnalysisOut">;
+export interface SharedGlossaryLibrary {
+  library_id: string;
+  name: string;
+  source_lang: string;
+  target_lang: string;
+  description: string;
+  revision: number;
+  created_at: string;
+  updated_at: string;
+  archived_at: string | null;
+  missing?: boolean;
+}
+
+export interface ProjectGlossaryLink {
+  project_id: string;
+  library_id: string;
+  priority: number;
+  enabled: boolean;
+  created_at: string;
+  updated_at: string;
+  library: SharedGlossaryLibrary;
+}

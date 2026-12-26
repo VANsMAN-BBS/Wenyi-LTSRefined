@@ -10,7 +10,6 @@ standalone export's snapshot, in memory: what is written follows it, the saved c
 
 from __future__ import annotations
 
-from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from wenyi_core.events import ProgressFn
@@ -81,13 +80,12 @@ class AssemblyService:
             products.append((False, base))
         if do_bilingual:
             products.append((True, bilingual_out_path(base) if base else None))
-        timeout = self._runtime.config.pipeline.babeldoc_timeout
         outputs: list[str] = []
         outcomes: list[ExportProductOutcome] = []
         first_error: Exception | None = None
         for bilingual, product_out_path in products:
             label = "bilingual" if bilingual else "monolingual"
-            write = partial(editions[bilingual].write, pdf_timeout=timeout)
+            write = editions[bilingual].write
             try:
                 if isinstance(out_path, NumberedOutput) and product_out_path is not None:
                     editions[bilingual].check(product_out_path)

@@ -8,11 +8,6 @@
   "digest_length": "200 characters",
   "synopsis_length": "500 characters",
   "policy": {
-    "target": {
-      "docx.chinese_font": {
-        "mode": "auto"
-      }
-    },
     "export": {
       "language_tag": "zh-Hans",
       "about_locale": "zh"

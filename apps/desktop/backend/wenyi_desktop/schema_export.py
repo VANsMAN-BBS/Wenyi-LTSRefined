@@ -1,7 +1,7 @@
 """Build the Desktop-only HTTP contract offline, without a workspace or credentials.
 
 The Desktop shell adds routes to the shared application: credential management,
-native save plans, plugin controls, project import and library admission. Those
+native save plans, project import and library admission. Those
 routes are part of the contract the Desktop frontend calls, so they are generated
 rather than hand-maintained. They live in this package because `wenyi_backend`
 must never import a platform adapter; the shared routes stay in
@@ -16,14 +16,11 @@ from fastapi import FastAPI
 def build_schema() -> dict:
     """Describe the Desktop-added routes only; the shared contract is its own file."""
     from .routers import (
-        babeldoc_plugin,
         credentials,
         desktop_export,
-        external_credentials,
         library_location,
         project_import,
     )
-    from .updates import router as updates_router
 
     # The routers only declare routes; every handler resolves its dependencies
     # at request time, so assembling them needs no workspace, token or store.
@@ -31,11 +28,8 @@ def build_schema() -> dict:
     for module in (
         credentials,
         desktop_export,
-        external_credentials,
-        babeldoc_plugin,
         project_import,
         library_location,
     ):
         app.include_router(module.router)
-    app.include_router(updates_router)
     return app.openapi()

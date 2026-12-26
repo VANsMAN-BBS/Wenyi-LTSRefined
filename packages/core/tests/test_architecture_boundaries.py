@@ -20,9 +20,7 @@ from functools import lru_cache
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]
 TRANS_NOVEL_DIR = REPO_ROOT / "packages" / "core" / "wenyi_core"
-CLI_DIR = REPO_ROOT / "packages" / "cli" / "wenyi_cli"
 BACKEND_DIR = REPO_ROOT / "packages" / "backend" / "wenyi_backend"
-API_DIR = REPO_ROOT / "apps" / "api" / "wenyi_api"
 DESKTOP_BACKEND_DIR = REPO_ROOT / "apps" / "desktop" / "backend" / "wenyi_desktop"
 PIPELINE_DIR = TRANS_NOVEL_DIR / "pipeline"
 STEPS_DIR = TRANS_NOVEL_DIR / "steps"
@@ -71,7 +69,7 @@ ORCHESTRATOR_MODULE = f"{PIPELINE_MODULE}.orchestrator"
 
 # Production surfaces that must reach orchestration through ports. The CLI is absent on
 # purpose: driving the orchestrator is its documented role. Test trees are skipped below.
-ORCHESTRATOR_SCAN_ROOTS = (BACKEND_DIR, API_DIR, DESKTOP_BACKEND_DIR)
+ORCHESTRATOR_SCAN_ROOTS = (BACKEND_DIR, DESKTOP_BACKEND_DIR)
 
 # The one module allowed to bind the concrete facade to the WorkflowRunner port. Every
 # other platform module receives the port, so no legacy import can hide behind it.
@@ -178,15 +176,6 @@ def test_language_policy_has_no_runtime_or_storage_dependencies():
             assert not _matches(module, families), f"{path}: {module}"
 
 
-def test_command_modules_do_not_import_cli_entry_point():
-    """Command helpers receive dependencies instead of importing application globals."""
-    paths = list((CLI_DIR / "commands").rglob("*.py"))
-    assert paths, "The command architecture check must inspect actual CLI modules"
-    for path in paths:
-        for module in _imported_modules(path, CLI_DIR):
-            assert not _matches(module, ("wenyi_cli.cli",)), f"{path}: {module}"
-
-
 def test_orchestrator_has_no_domain_imports():
     """Allow the orchestrator to depend only on config and sibling pipeline services."""
     rejected = _forbidden_orchestrator_imports(_module_source("orchestrator"))
@@ -288,7 +277,7 @@ def test_pipeline_modules_live_in_a_stage_subpackage():
             staged[path.stem] = stage
     assert staged["glossary_notes"] == "translate"
     assert staged["lookahead"] == "translate"
-    assert len(staged) == 28, sorted(staged)
+    assert len(staged) == 26, sorted(staged)
 
 
 # Stage -> sibling stages it may use besides run/. Changed wording needs new alignment, and
@@ -362,10 +351,6 @@ def test_preparation_usage_and_file_migration_have_independent_owners():
     preparation = _module_source("preparation")
     assert "BookUnderstandingService(" in preparation
     assert "ThreadPoolExecutor" not in preparation
-    command = (CLI_DIR / "model_commands.py").read_text(encoding="utf-8")
-    assert "migrate_usage_ledgers(run_dir)" in command
-    assert "_write_json" not in command
-    assert "RunStore" not in command
 
 
 def test_services_exist_as_pure_modules():
@@ -654,15 +639,6 @@ def test_models_package_exports_the_shared_records():
         assert hasattr(models, name), f"wenyi_core.models.{name} is missing"
 
 
-def test_pdf_bridge_does_not_import_the_ingest_pipeline():
-    """The bridge raises IngestError from models, so it never loads a parser."""
-    paths = sorted((FORMATS_DIR / "pdf_bridge").rglob("*.py"))
-    assert paths, "The bridge boundary must inspect real modules"
-    for path in paths:
-        for module in _imported_modules(path):
-            assert not _matches(module, ("wenyi_core.formats.ingest",)), f"{path.name}: {module}"
-
-
 STORAGE_DIR = TRANS_NOVEL_DIR / "storage"
 
 # Undeclared state paths FileStorage exposes to tests and CLI presentation. Shrinking this
@@ -791,7 +767,7 @@ WORKFLOW_FOUNDATION = (
 # is left here connects *saved book state* (the parsed document, paragraph metadata) to readers
 # and writers. This list may only shrink: give an outside workflow the same ability instead.
 PIPELINE_FORMAT_IMPORTS = {
-    "documents": {"paragraph_units"},
+    "units": {"paragraph_units"},
     "ingest.segmenter": {"load_document"},
     "markup.placements": {"PlacementRecord"},
 }
@@ -865,7 +841,8 @@ def test_public_names_resolve():
     for name in wenyi_core.__all__:
         # A submodule sharing a public name would replace it once imported.
         assert not isinstance(getattr(wenyi_core, name), type(wenyi_core)), name
-        assert not (TRANS_NOVEL_DIR / name).exists(), name
+        on_disk = {path.name for path in TRANS_NOVEL_DIR.iterdir()}
+        assert name not in on_disk, name
 
 
 def _modules_after(statement: str) -> set[str]:
@@ -880,10 +857,10 @@ def test_the_engine_loads_no_document_parser_and_costs_nothing_until_used():
     used = _modules_after(
         "import wenyi_core as wy;"
         "[getattr(wy, name) for name in wy.__all__ if name not in "
-        "('read', 'write', 'book_title', 'PdfBridge', 'BookExport', 'BookResult', 'BookWorkflow',"
+        "('read', 'write', 'book_title', 'BookExport', 'BookResult', 'BookWorkflow',"
         " 'BookWorkspace', 'Epub', 'TocEntry')]"
     )
     assert "wenyi_core.steps.translator" in used
-    unwanted = ("lxml", "bs4", "pypdf", "wenyi_core.pipeline", "wenyi_core.formats")
+    unwanted = ("lxml", "bs4", "wenyi_core.pipeline", "wenyi_core.formats")
     assert not {module for module in used if _matches(module, unwanted)}
     assert "wenyi_core.steps" not in _modules_after("import wenyi_core.errors")

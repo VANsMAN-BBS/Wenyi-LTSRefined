@@ -71,7 +71,6 @@ MODULES = frozenset(
         "catalog",
         "ownership",
         "local_credentials",
-        "babeldoc_plugin",
         "locks",
         "tasks",
         "router",

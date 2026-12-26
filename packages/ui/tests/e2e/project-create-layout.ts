@@ -21,7 +21,7 @@ export function registerTests({ projectLocation = false }: { projectLocation?: b
         await fakeApi(page, {
           "/capabilities": {
             ...capabilities,
-            input_formats: ["epub", "fb2", "txt", "markdown", "html", "pdf", "docx"],
+            input_formats: ["epub"],
           },
         });
         await page.goto("/projects/new");

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { desktopDictionaries, translateDesktop } from "../src/i18n";
+import { desktopDictionaries, translateDesktop } from "../src/desktopTranslations";
 
 // translateDesktop is a pure dictionary lookup, so these checks run in the
 // Playwright worker against the real dictionaries without a page or backend.

@@ -5,7 +5,7 @@ from typing import Any, cast
 
 import pytest
 from wenyi_backend.context import current_context
-from wenyi_backend.emitters import RedisEmitter
+from wenyi_backend.emitters import ProgressEmitter
 from wenyi_backend.routers import configuration
 from wenyi_core.events import TranslationEvent
 
@@ -59,7 +59,7 @@ def test_progress_cache_carries_run_identity_and_cumulative_elapsed_time(monkeyp
             self.published = json.loads(value)
 
     redis = Redis()
-    emitter = RedisEmitter(cast(Any, redis), "p", "run-a")
+    emitter = ProgressEmitter(cast(Any, redis), "p", "run-a")
     emitter.emit(TranslationEvent(kind="progress", label="batch", done=2, total=4))
     assert redis.cached[0] == "project:p:progress"
     assert redis.cached[1]["run_id"] == "run-a"

@@ -1,6 +1,7 @@
 {
   "bundle": {
     "active": true,
+    "useLocalToolsDir": true,
     "resources": {
       "../../LICENSE": "licenses/LICENSE",
       "../../packages/core/THIRD_PARTY_NOTICES.md": "licenses/core/THIRD_PARTY_NOTICES.md",

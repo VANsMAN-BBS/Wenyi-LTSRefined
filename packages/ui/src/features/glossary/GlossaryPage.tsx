@@ -20,6 +20,7 @@ import { ConflictList } from "./ConflictList";
 import { AddTermDialog } from "./dialogs/AddTermDialog";
 import { TermDetailsDialog } from "./dialogs/TermDetailsDialog";
 import { ImportDialog } from "./dialogs/ImportDialog";
+import { SharedLibraries } from "./SharedLibraries";
 
 export default function GlossaryPage() {
   const { t: tr } = useI18n();
@@ -188,6 +189,7 @@ export default function GlossaryPage() {
       />
       <PageContainer className="mx-auto w-full max-w-5xl space-y-4">
         <ErrorNotice error={termsError || conflictsError} />
+        <SharedLibraries pid={pid} />
         <Card className="flex flex-wrap items-center gap-2 p-4">
           <Input
             placeholder={tr(

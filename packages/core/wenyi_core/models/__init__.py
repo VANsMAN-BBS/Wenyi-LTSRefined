@@ -8,7 +8,7 @@ it instead of trusting convention.
 """
 
 from .document import KIND_HEADING, KIND_TEXT, Chapter, Document, Segment
-from .errors import IngestError, MinerUError, MinerUTimeoutError
+from .errors import IngestError
 from .glossary import (
     TYPE_APPELLATION,
     TYPE_FIXED_EXPR,
@@ -32,7 +32,5 @@ __all__ = [
     "Document",
     "GlossaryTerm",
     "IngestError",
-    "MinerUError",
-    "MinerUTimeoutError",
     "Segment",
 ]

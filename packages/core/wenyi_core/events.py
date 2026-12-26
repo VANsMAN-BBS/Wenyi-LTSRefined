@@ -1,11 +1,8 @@
 """Progress event contracts for adapters around the core callback.
 
 The core reports progress through ``orchestrator.run(progress=cb)`` independently
-of the UI. Adapters can wrap callbacks with a :class:`ProgressEmitter`:
-
-- ``RedisEmitter`` in apps/api publishes events for the WebSocket relay.
-
-The core has no Redis dependency; it invokes the injected progress callback.
+of the UI. Adapters can wrap callbacks with a :class:`ProgressEmitter`; the core
+invokes only the injected progress callback.
 """
 
 from __future__ import annotations

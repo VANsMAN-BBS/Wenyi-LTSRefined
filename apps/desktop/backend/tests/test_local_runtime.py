@@ -1182,11 +1182,7 @@ def test_dispatcher_keeps_a_cancelled_checkpoint_writer_owned(catalog):
 def test_cancelled_shutdown_retains_workspace_until_checkpoint_writer_exits(
     catalog, monkeypatch, timed_out
 ):
-    from fastapi import HTTPException
-    from wenyi_backend.errors import ApiError
     from wenyi_backend.execution import bindings, runner
-    from wenyi_backend.project_service import project_write
-    from wenyi_desktop.updates import UpdateGuard
 
     monkeypatch.setattr(runner, "CANCEL_DRAIN_WARNING_SECONDS", 0.02)
 
@@ -1228,17 +1224,6 @@ def test_cancelled_shutdown_retains_workspace_until_checkpoint_writer_exits(
             if timed_out:
                 await asyncio.wait_for(draining.wait(), 5)
                 assert runtime.accepting
-                guard = UpdateGuard(services)
-                with pytest.raises(HTTPException) as update:
-                    await guard.prepare()
-                assert update.value.status_code == 409
-                assert not guard.closed
-                with (
-                    pytest.raises(ApiError) as conflict,
-                    project_write(pid, catalog, catalog.storage_for),
-                ):
-                    pytest.fail("A conflicting start/edit acquired the project")
-                assert conflict.value.status == 409
             shutdown = asyncio.create_task(runtime.stop())
             await asyncio.sleep(0)  # Let shutdown close admission even if draining is already set.
             await asyncio.wait_for(draining.wait(), 5)

@@ -11,7 +11,6 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
 from fastapi.routing import APIRoute
 from starlette.types import Message as ASGIMessage
-from wenyi_core.glossary.anki import export_anki_glossary
 from wenyi_core.i18n.metadata import normalize_term_type
 from wenyi_core.models.glossary import GlossaryTerm
 
@@ -31,6 +30,7 @@ from ..schemas import (
 from .dependencies import project_write, read_storage_for, require_project, storage_for
 
 router = APIRouter(prefix="/projects/{pid}/glossary", tags=["glossary"])
+
 
 MAX_GLOSSARY_IMPORT_MIB = 5
 MAX_GLOSSARY_IMPORT_BYTES = MAX_GLOSSARY_IMPORT_MIB * 1024 * 1024
@@ -188,21 +188,9 @@ def resolve_conflict(pid: str, cid: int, body: ResolveConflict) -> dict:
 
 @router.get("/export")
 def export_glossary(pid: str, format: GlossaryExportFormat = "json"):
-    project = require_project(pid)
+    require_project(pid)
     with closing(storage_for(pid)) as storage:
         terms = storage.all_terms()
-    if format == "apkg":
-        return Response(
-            export_anki_glossary(
-                terms,
-                project_id=pid,
-                title=project.get("book_title") or project["name"],
-                source_lang=project.get("source_lang") or "auto",
-                target_lang=project.get("target_lang") or "zh",
-            ),
-            media_type="application/octet-stream",
-            headers={"Content-Disposition": f"attachment; filename=glossary-{pid}.apkg"},
-        )
     if format == "csv":
         buffer = io.StringIO()
         writer = csv.writer(buffer)

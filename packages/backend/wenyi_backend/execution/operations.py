@@ -24,7 +24,6 @@ class OperationServices:
     build_client: Callable[[Config], LLMClient]
     exports_dir: Callable[[str], str]
     build_workflow: WorkflowRunnerFactory
-    mineru_token_resolver: Callable[[], str | None] | None = None
 
 
 def parse_source(
@@ -41,11 +40,12 @@ def parse_source(
     if project is None:
         raise ValueError(f"Project not found: {pid}")
     progress(0, 1, "progress.stage.parsing")
-    doc = parse_document(
-        storage, source, config, mineru_token_resolver=services.mineru_token_resolver
-    )
+    doc = parse_document(storage, source, config)
     preview = book_preview(doc, project["fmt"])
-    storage.write_artifact("preview.json", preview)
+    # Parse jobs run without a workflow runner, so acquire the project writer lock
+    # explicitly before publishing the preview into project state.
+    with storage.lock():
+        storage.write_artifact("preview.json", preview)
     progress(1, 1, "progress.stage.parsed")
     return "uploaded"
 

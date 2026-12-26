@@ -34,9 +34,7 @@ ROOT = Path(__file__).resolve().parents[3]
 # The roots named by `testpaths` in pyproject.toml.
 TEST_ROOTS = (
     "packages/core/tests",
-    "packages/cli/tests",
     "packages/backend/tests",
-    "apps/api/tests",
     "apps/desktop/backend/tests",
 )
 

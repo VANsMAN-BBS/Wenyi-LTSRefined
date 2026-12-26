@@ -152,7 +152,7 @@ def test_html_resource_modes_preserve_data_and_external_uris(
 @pytest.mark.parametrize("local_directory", ["cwd", "source"])
 @pytest.mark.parametrize("include_image", [False, True], ids=["empty-media", "zip-image"])
 @pytest.mark.parametrize("bilingual", [False, True], ids=["monolingual", "bilingual"])
-def test_epub_html_export_never_packages_files_outside_container(
+def test_epub_export_never_packages_files_outside_container(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     local_directory: str,
@@ -168,6 +168,7 @@ def test_epub_html_export_never_packages_files_outside_container(
     (local / "cover.png").write_bytes(b"local-image")
     source = source_dir / "book.epub"
     _write_resource_epub(source, include_image=include_image)
+    source_bytes = source.read_bytes()
     monkeypatch.chdir(cwd)
     store, _ = _run_full_pipeline(str(source), str(tmp_path / "state"))
     assert any(segment.target for segment in store.load_chapter(0).segments)
@@ -176,43 +177,23 @@ def test_epub_html_export_never_packages_files_outside_container(
         assemble(
             store,
             str(source),
-            out_path=str(tmp_path / "export" / "book.html"),
-            out_format="html",
+            out_path=str(tmp_path / "export" / "book.epub"),
+            out_format="epub",
             bilingual=bilingual,
             about_page=False,
         )
     )
 
-    soup = BeautifulSoup(output.read_text(encoding="utf-8"), "html.parser")
-    assert _image_source(soup, "missing") == "local-only.txt"
-    assets = output.with_suffix(".assets")
-    if include_image:
-        image_href = _image_source(soup, "cover")
-        assert image_href == "data:image/png;base64,ZXB1Yi1pbWFnZQ=="
-    assert not assets.exists()
-
-
-def test_html_input_embeds_local_images_and_preserves_embedded_images(tmp_path: Path) -> None:
-    source = tmp_path / "source.html"
-    source.write_text(
-        "<html><body><p>静かな朝だった。</p>"
-        '<img id="local" src="cover.png"/>'
-        '<img id="inline" src="data:image/png;base64,aW5saW5l"/>'
-        '<img id="external" src="https://example.invalid/cover.png"/>'
-        "</body></html>",
-        encoding="utf-8",
-    )
-    (tmp_path / "cover.png").write_bytes(b"local-image")
-    store, _ = _run_full_pipeline(str(source), str(tmp_path / "state"))
-
-    output = Path(assemble(store, str(source), out_format="html", about_page=False))
-
-    soup = BeautifulSoup(output.read_text(encoding="utf-8"), "html.parser")
-    href = _image_source(soup, "local")
-    assert href == "data:image/png;base64,bG9jYWwtaW1hZ2U="
-    assert not output.with_suffix(".assets").exists()
-    assert _image_source(soup, "inline") == "data:image/png;base64,aW5saW5l"
-    assert _image_source(soup, "external") == "https://example.invalid/cover.png"
+    with zipfile.ZipFile(output) as archive:
+        names = set(archive.namelist())
+        assert "local-only.txt" not in names
+        assert b"private-local-data" not in archive.read("chapter.xhtml")
+        if include_image:
+            assert archive.read("cover.png") == b"epub-image"
+        else:
+            assert "cover.png" not in names
+        assert archive.testzip() is None
+    assert source.read_bytes() == source_bytes
 
 
 class TestEpubResourceGuards(unittest.TestCase):

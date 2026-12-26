@@ -54,7 +54,6 @@ export default function CreateProjectDialog() {
   const [promptGenre, setPromptGenre] = useState<
     NonNullable<ProjectInput["prompt_genre"]>
   >("literary");
-  const [pdfBackend, setPdfBackend] = useState<"" | "mineru" | "babeldoc">("");
   const { data: caps, error: capsError } = useQuery({
     queryKey: ["capabilities"],
     queryFn: api.capabilities,
@@ -103,15 +102,7 @@ export default function CreateProjectDialog() {
       setTarget(project.target_lang || "zh");
     }
   }, [project, pid]);
-  const extensions = (caps?.input_formats || []).flatMap((format) =>
-    format === "markdown"
-      ? ["md", "markdown"]
-      : format === "html"
-        ? ["html", "htm"]
-        : format === "text" || format === "txt"
-          ? ["txt", "text"]
-          : [format],
-  );
+  const extensions = caps?.input_formats || [];
   const extension = file?.name.split(".").pop()?.toLowerCase();
   const fileError =
     file &&
@@ -135,7 +126,6 @@ export default function CreateProjectDialog() {
             translation_mode: translationMode,
             glossary_notes: glossaryNotes,
             prompt_genre: promptGenre,
-            pdf_backend: extension === "pdf" && pdfBackend ? pdfBackend : null,
             // Omitted rather than sent as null when no folder was chosen: the
             // request then means "the default", exactly as it did before a
             // location could be chosen at all.
@@ -345,23 +335,6 @@ export default function CreateProjectDialog() {
             create.reset();
           }}
         />
-        {!pid && extension === "pdf" && (
-          <div className={cn(cardSurface, "p-4")}>
-            <div className="space-y-2">
-              <Label htmlFor="pdf-backend">{tr("settings.pdfParser")}</Label>
-              <Select
-                id="pdf-backend"
-                value={pdfBackend}
-                disabled={locked}
-                onValueChange={(value) => setPdfBackend(value as typeof pdfBackend)}
-              >
-                <SelectItem value="">{tr("createProject.serverDefault")}</SelectItem>
-                <SelectItem value="mineru">MinerU</SelectItem>
-                <SelectItem value="babeldoc">BabelDOC</SelectItem>
-              </Select>
-            </div>
-          </div>
-        )}
         {/* Existing projects keep their directory; this picker never moves them. */}
         {!pid && (
           <ProjectLocationPicker

@@ -2,6 +2,7 @@
 
 import json
 import re
+import zipfile
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -664,8 +665,9 @@ def test_a_plan_states_the_text_of_every_slice(saved):
     assert slices == {"segment:7:3": "恶魔。", "segment:7:6": "还有撒旦，也就是魔鬼。"}
     revised = book.load_plan(plan.to_json()).commit()
     assert next(revised.editor().search("Dämon und")).unit.output.text == text
-    [out] = revised.export("whole.txt")
-    assert text in out.read_text(encoding="utf-8")
+    [out] = revised.export("whole.epub")
+    with zipfile.ZipFile(out) as archive:
+        assert any(text in archive.read(name).decode("utf-8") for name in archive.namelist())
     assert store.load_chapter(7).segments[1].target == "鬼与魔鬼"
     # Publishing one slice without the other would repeat or lose sentences.
     preview = revised.publish(only=["segment:7:3"])
@@ -720,11 +722,10 @@ def test_an_edit_copies_only_the_paragraph_it_changes():
     assert book.chapters[0].segments == original
 
 
-@pytest.mark.parametrize("pdf", [False, True])
-def test_objects_between_continuations_keep_their_slice_and_storage(pdf):
+def test_objects_between_continuations_keep_their_slice_and_storage():
     marker = "〘object:f〙"
-    formula = item("f", 4, 4, relation="inline_object", marker=marker, protected=pdf)
-    key = "pdf_annotations" if pdf else "annotations"
+    formula = item("f", 4, 4, relation="inline_object", marker=marker, protected=True)
+    key = "annotations"
     book = saved_book(
         Segment(
             index=0,
@@ -736,44 +737,19 @@ def test_objects_between_continuations_keep_their_slice_and_storage(pdf):
     )
     after, warnings = edited(book, "正数", "正整数")
     first, second = after.chapters[0].segments
-    # Only the PDF bridge reads objects from the stored text.
-    assert first.target == (f"设{marker}" if pdf else "设")
+    assert first.target == "设"
     assert second.target == "为正整数。" and not warnings
     [row] = first.meta[key]["placements"]
     assert (row["target_start"], row["target_end"], row["status"]) == (1, 1, "aligned")
     assert book.chapters[0].segments[0].target == f"设{marker}"
-    # The rebuilt view finds the formula where the first slice ends.
     after, _ = edited(after, "设", "令")
-    assert after.chapters[0].segments[0].target == (f"令{marker}" if pdf else "令")
-    # A new translation of the whole paragraph takes the formula along.
+    assert after.chapters[0].segments[0].target == "令"
     after, warnings = edited(after, None, f"{OBJECT}大于零。这里就是这样假设的。")
     first, second = after.chapters[0].segments
-    assert first.target == (f"{marker}大于零。" if pdf else "大于零。")
+    assert first.target == "大于零。"
     assert second.target == "这里就是这样假设的。" and not warnings
     [row] = first.meta[key]["placements"]
     assert (row["target_start"], row["status"]) == (0, "aligned")
-
-
-def test_word_styles_follow_an_edit_and_unsafe_ranges_are_refused():
-    from wenyi_core.text.alignment import target_digest
-
-    row = {"id": "s", "mode": "range", "target_start": 2, "target_end": 4, "status": "aligned"}
-    styles = {
-        "items": [item("s", 4, 8, bold=True)],
-        "placements": [row],
-        "target_digest": target_digest("他是真的好人"),
-    }
-    book = saved_book(
-        Segment(
-            index=0, source="He's real good.", target="他是真的好人", meta={"docx_styles": styles}
-        )
-    )
-    after, warnings = edited(book, "他", "那个人")
-    [moved] = after.chapters[0].segments[0].meta["docx_styles"]["placements"]
-    assert (moved["target_start"], moved["target_end"], moved["bold"]) == (4, 6, True)
-    assert not warnings
-    with pytest.raises(ValueError, match="span boundary: '的好'.*segment:0:0"):
-        edited(book, "的好", "的大好")
 
 
 def test_previews_share_change_rows_and_reject_empty_plans(tmp_path, finished):

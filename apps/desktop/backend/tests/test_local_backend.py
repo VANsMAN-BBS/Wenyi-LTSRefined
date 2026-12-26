@@ -259,27 +259,23 @@ def test_export_close_releases_memory_even_when_cleanup_cannot_run(backend, monk
 def test_slow_export_cleanup_does_not_block_other_project(backend, monkeypatch):
     from threading import Event
 
-    from wenyi_desktop import local_backend as module
-
     pid, other = new_project(), new_project()
-    for index in range(5):
-        identity = backend.create_export(pid, "html", {})
-        output = Path(paths.exports_dir(pid)) / f"{identity}.html"
-        output.write_text(str(index))
-        output.with_suffix(".assets").mkdir()
-        backend.publish_export(pid, identity, str(output))
-    identity = backend.create_export(pid, "html", {})
-    output = Path(paths.exports_dir(pid)) / f"{identity}.html"
+    old_id, old_file = _export_file(backend, pid)
+    for _ in range(4):
+        _export_file(backend, pid)
+    identity = backend.create_export(pid, "epub", {})
+    output = Path(paths.exports_dir(pid)) / f"{identity}.epub"
     output.write_text("new")
     entered, release = Event(), Event()
-    original = module.shutil.rmtree
+    original_unlink = Path.unlink
 
-    def slow_remove(path):
-        entered.set()
-        assert release.wait(10)
-        original(path)
+    def slow_unlink(path, *args, **kwargs):
+        if Path(plain_path(path)) == old_file:
+            entered.set()
+            assert release.wait(10)
+        return original_unlink(path, *args, **kwargs)
 
-    monkeypatch.setattr(module.shutil, "rmtree", slow_remove)
+    monkeypatch.setattr(Path, "unlink", slow_unlink)
     with ThreadPoolExecutor(max_workers=2) as executor:
         publication = executor.submit(backend.publish_export, pid, identity, str(output))
         try:
@@ -292,7 +288,7 @@ def test_slow_export_cleanup_does_not_block_other_project(backend, monkeypatch):
         publication.result()
 
 
-def _export_file(backend, pid, *, publish=True, fmt="txt"):
+def _export_file(backend, pid, *, publish=True, fmt="epub"):
     identity = backend.create_export(pid, fmt, {})
     output = Path(paths.exports_dir(pid)) / f"{identity}.{fmt}"
     output.write_text(str(identity), encoding="utf-8")
@@ -352,7 +348,7 @@ def test_failed_removal_leaves_retryable_hidden_tombstone(backend, monkeypatch, 
         _export_file(backend, pid)
     assert not old_file.exists()
     assert backend._get("exports", old_id) is None
-    assert len(list(old_file.parent.glob("*.txt"))) == 5
+    assert len(list(old_file.parent.glob("*.epub"))) == 5
 
 
 @pytest.mark.parametrize("phase", ["publication", "cleanup"])
@@ -495,7 +491,7 @@ def test_process_exit_during_cleanup_is_recoverable(backend, after_unlink):
         backend.open_export(pid, old_id)
     backend.recover_export_cleanup(pid)
     assert backend._get("exports", old_id) is None
-    assert len(list(old_file.parent.glob("*.txt"))) == 5
+    assert len(list(old_file.parent.glob("*.epub"))) == 5
 
 
 def test_download_open_and_retention_share_only_project_history_lock(backend, monkeypatch):
@@ -538,36 +534,32 @@ def test_download_open_and_retention_share_only_project_history_lock(backend, mo
         backend.open_export(pid, old_id)
 
 
-@pytest.mark.parametrize("unsafe", ["source", "outside", "symlink", "assets_symlink"])
+@pytest.mark.parametrize("unsafe", ["source", "outside", "symlink"])
 def test_retention_refuses_unsafe_paths(backend, tmp_path, unsafe):
     pid = new_project()
-    old_id, old_file = _export_file(backend, pid, fmt="html")
+    old_id, old_file = _export_file(backend, pid, fmt="epub")
     protected = (
-        backend.project_dir(pid) / "source.html"
+        backend.project_dir(pid) / "source.epub"
         if unsafe == "source"
-        else tmp_path / "outside.html"
+        else tmp_path / "outside.epub"
     )
     protected.write_text("original")
     document = backend._get("exports", old_id)
-    assets = tmp_path / "protected.assets"
     if unsafe in {"source", "outside"}:
         document["path"] = str(protected)
         backend._put("exports", old_id, document)
-    elif unsafe == "symlink":
-        old_file.unlink()
-        old_file.symlink_to(protected)
     else:
-        assets.mkdir()
-        (assets / "image").write_text("image")
-        old_file.with_suffix(".assets").symlink_to(assets, target_is_directory=True)
+        old_file.unlink()
+        try:
+            old_file.symlink_to(protected)
+        except OSError:
+            pytest.skip("Symlink creation is unavailable in this environment")
     for _ in range(5):
         _export_file(backend, pid)
     backend.recover_export_cleanup(pid)
     assert protected.read_text() == "original"
     assert old_file.exists()
     assert backend._get("exports", old_id)["status"] == "deleting"
-    if unsafe == "assets_symlink":
-        assert (assets / "image").read_text() == "image"
 
 
 @pytest.mark.parametrize("status", ["pending", "running"])

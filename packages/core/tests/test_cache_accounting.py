@@ -242,25 +242,3 @@ def test_inconsistent_ttl_does_not_discard_valid_input_partition():
     assert totals["uncached_tokens"] == 10
     assert totals["cache_write_5m_reported_calls"] == 0
     assert totals["cache_write_1h_reported_calls"] == 0
-
-
-def test_cli_prints_coverage_and_missing_ttl_without_claiming_zero():
-    from io import StringIO
-
-    from rich.console import Console
-    from wenyi_cli.commands.presentation import print_usage
-
-    ledger = summary(
-        {
-            "prompt_tokens": 100,
-            "prompt_tokens_details": {"cached_tokens": 10, "cache_write_tokens": 80},
-            "cache_creation": {"ephemeral_1h_input_tokens": 80},
-        }
-    )
-    ledger = merge_usage_summaries(ledger, summary({"prompt_tokens": 100}))
-    output = StringIO()
-    print_usage(Console(file=output, width=500, color_system=None), ledger)
-    text = output.getvalue()
-    assert "cache read / all input 5.0%" in text
-    assert "write 80 / ordinary 10 / unknown 100 tok" in text
-    assert "5m unknown / 1h 80 tok" in text

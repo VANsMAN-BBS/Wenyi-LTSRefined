@@ -15,12 +15,7 @@ use serde::Serialize;
 /// other side cannot recognize.
 pub mod codes {
     pub const IPC_FAILURE: &str = "ipc_failure";
-    pub const UPDATE_BUSY: &str = "update_busy";
-    pub const UPDATE_UNAVAILABLE: &str = "update_unavailable";
-    pub const UPDATE_CHECK_FAILED: &str = "update_check_failed";
-    pub const UPDATE_INSTALL_FAILED: &str = "update_install_failed";
-    pub const UPDATE_BACKUP_FAILED: &str = "update_backup_failed";
-    pub const EXPORT_SOURCE_UNAVAILABLE: &str = "export_source_unavailable";
+                        pub const EXPORT_SOURCE_UNAVAILABLE: &str = "export_source_unavailable";
     pub const EXPORT_REQUEST_INVALID: &str = "export_request_invalid";
     pub const EXPORT_DESTINATION_INVALID: &str = "export_destination_invalid";
     pub const EXPORT_DESTINATION_CHANGED: &str = "export_destination_changed";
@@ -102,9 +97,9 @@ mod tests {
 
     #[test]
     fn serializes_both_fields_for_the_page() {
-        let error = IpcError::new("update_busy", "Wenyi is busy.");
+        let error = IpcError::new(codes::IPC_FAILURE, "Wenyi is busy.");
         let value = serde_json::to_value(&error).unwrap();
-        assert_eq!(value["code"], "update_busy");
+        assert_eq!(value["code"], "ipc_failure");
         assert_eq!(value["message"], "Wenyi is busy.");
     }
 
@@ -112,7 +107,7 @@ mod tests {
     fn display_is_the_message_not_the_code() {
         // Anything that prints the error keeps showing the sentence a person
         // can act on; the code only matters to the page.
-        let error = IpcError::new("update_busy", "Wenyi is busy.");
+        let error = IpcError::new(codes::IPC_FAILURE, "Wenyi is busy.");
         assert_eq!(error.to_string(), "Wenyi is busy.");
     }
 }
@@ -131,11 +126,6 @@ mod registry_sync {
             .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()));
         let shell_codes = [
             codes::IPC_FAILURE,
-            codes::UPDATE_BUSY,
-            codes::UPDATE_UNAVAILABLE,
-            codes::UPDATE_CHECK_FAILED,
-            codes::UPDATE_INSTALL_FAILED,
-            codes::UPDATE_BACKUP_FAILED,
             codes::EXPORT_SOURCE_UNAVAILABLE,
             codes::EXPORT_REQUEST_INVALID,
             codes::EXPORT_DESTINATION_INVALID,

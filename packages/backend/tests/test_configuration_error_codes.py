@@ -29,14 +29,3 @@ def test_configuration_raise_is_still_an_http_exception():
     assert error.status_code == 422
     assert error.detail == "bad config"
     assert str(error) == "bad config"
-
-
-def test_settings_adapter_raises_its_own_code():
-    """The adapter must raise SETTINGS_CONFLICT, not borrow another code."""
-    from pathlib import Path
-
-    root = Path(__file__).resolve().parents[3]
-    source = (root / "apps/api/wenyi_api/global_settings.py").read_text(encoding="utf-8")
-    assert "ApiError(" in source
-    assert "SETTINGS_CONFLICT," in source
-    assert "Global settings changed; reload before saving again" in source

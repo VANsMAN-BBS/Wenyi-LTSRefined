@@ -108,31 +108,18 @@ def test_cli_accepts_gui_executable(tmp_path):
 
 
 def test_windows_workflow_checks_native_binary_after_build():
-    workflow = (SCRIPT.parents[2] / ".github/workflows/desktop.yml").read_text()
-    step = """      - name: Verify native Windows GUI subsystem
-        if: runner.os == 'Windows' && matrix.tier == 'full'
-        run: uv run --no-project python scripts/dev/desktop_pe.py target/release/wenyi-desktop.exe
-"""
-    assert step in workflow
-    # The check must still follow the build and precede installer collection.
-    assert workflow.index("name: Build installers") < workflow.index(step)
-    assert workflow.index(step) < workflow.index("Collect standalone installers")
+    workflow = (SCRIPT.parents[2] / ".github/workflows/windows.yml").read_text(encoding="utf-8")
+    assert "scripts/dev/desktop_pe.py target/release/wenyi-desktop.exe" in workflow
+    assert workflow.index("pnpm desktop:build --bundles nsis") < workflow.index(
+        "scripts/dev/desktop_pe.py target/release/wenyi-desktop.exe"
+    )
 
 
 def test_desktop_workflow_uses_the_workspace_target_directory():
-    """The crate builds from the root workspace, so cargo writes outside apps/desktop.
-
-    Pinning the literal path inside each step only moves the drift around. The build
-    layout is a property of the workspace manifest, so it is asserted there and every
-    reference in the desktop workflow is checked against it.
-    """
     root = SCRIPT.parents[2]
-    manifest = (root / "Cargo.toml").read_text()
+    manifest = (root / "Cargo.toml").read_text(encoding="utf-8")
     assert "[workspace]" in manifest, "the Desktop crate is expected to use the root workspace"
-    assert "target-dir" not in manifest, (
-        "the desktop workflow assumes the default workspace target directory"
-    )
-
-    workflow = (root / ".github/workflows/desktop.yml").read_text()
+    assert "target-dir" not in manifest
+    workflow = (root / ".github/workflows/windows.yml").read_text(encoding="utf-8")
     stale = [line.strip() for line in workflow.splitlines() if "apps/desktop/target" in line]
     assert not stale, f"desktop workflow still points inside the crate: {stale}"

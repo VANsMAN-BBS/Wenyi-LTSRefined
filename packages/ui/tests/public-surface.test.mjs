@@ -18,7 +18,7 @@ test("hosts resolve shared UI only through explicit package exports", () => {
     assert(existsSync(resolve(ui, value)), `Missing export ${key}`);
     assert(!value.includes("/tests/"), "Test support is not a runtime export");
   }
-  for (const host of ["apps/web", "apps/desktop/frontend"]) {
+  for (const host of ["apps/desktop/frontend"]) {
     const options = compilerOptions(host);
     assert.deepEqual(options.paths, { "@/*": ["./src/*"] });
     const files = sources(resolve(root, host, "src"));
@@ -37,15 +37,15 @@ test("hosts resolve shared UI only through explicit package exports", () => {
 });
 
 test("the import guard rejects private paths, relative escapes and alias bypasses", () => {
-  const file = resolve(root, "apps/web/src/main.tsx");
-  const options = compilerOptions("apps/web");
+  const file = resolve(root, "apps/desktop/frontend/src/main.tsx");
+  const options = compilerOptions("apps/desktop/frontend");
   assert.throws(() => checkHostImport(file, "@wenyi/ui/lib/api", options), /Private UI/);
-  assert.throws(() => checkHostImport(file, "../../../packages/ui/src/api/client", options), /Private UI/);
+  assert.throws(() => checkHostImport(file, "../../../../packages/ui/src/api/client", options), /Private UI/);
   assert.throws(() => checkHostImport(file, "@private/api/client", {
-    ...options, paths: { "@private/*": ["../../packages/ui/src/*"] },
+    ...options, paths: { "@private/*": [resolve(ui, "src/*")] },
   }), /Private UI/);
   assert.throws(() => checkHostImport(file, "@wenyi/ui/http", {
-    ...options, paths: { "@wenyi/ui/http": ["../../packages/ui/src/api/client.ts"] },
+    ...options, paths: { "@wenyi/ui/http": [resolve(ui, "src/api/client.ts")] },
   }), /bypasses its public export/);
 });
 
@@ -93,7 +93,7 @@ test("shared behavior suites are explicitly registered and never import a host",
       assert(!/[/\\]apps[/\\]|@wenyi\/(?:web|desktop)/.test(target), `${file} imports ${specifier}`);
     }
   }
-  for (const host of ["apps/web", "apps/desktop/frontend"]) {
+  for (const host of ["apps/desktop/frontend"]) {
     const directory = resolve(root, host, "tests");
     const files = sources(directory);
     assert(files.length > 20);
@@ -105,8 +105,6 @@ test("shared behavior suites are explicitly registered and never import a host",
         const target = ts.resolveModuleName(specifier, file, options, ts.sys).resolvedModule?.resolvedFileName;
         if (!target) continue;
         const normalized = target.replaceAll("\\", "/");
-        const other = host === "apps/web" ? "/apps/desktop/" : "/apps/web/";
-        assert(!normalized.includes(other), `${file} imports the other host: ${specifier}`);
         if (suites.includes(resolve(target))) {
           assert(/\bregister(?:Tests|ShellTests)\(/.test(readFileSync(file, "utf8")),
             `${file} must explicitly register ${basename(target)}`);
@@ -114,23 +112,17 @@ test("shared behavior suites are explicitly registered and never import a host",
         }
       }
     }
-    // Desktop deliberately re-runs only the host-sensitive suites; the rest are covered
-    // there by the parameterised bootstrap smoke in desktop.spec.ts. Web still runs
-    // everything, so the shared behaviour has one host with the full matrix.
-    if (host === "apps/web") {
-      assert.deepEqual(importedSuites, new Set(suites), `${host} must exercise every shared suite`);
-    } else {
-      const sensitiveSuites = suites.filter(file => hostSensitive.get(resolve(file)));
-      assert(sensitiveSuites.length > 0, "The Desktop host must keep its sensitive suites");
-      for (const file of sensitiveSuites)
-        assert(importedSuites.has(resolve(file)),
-          `${host} must exercise the host-sensitive suite ${basename(file)}`);
-      const smoke = readFileSync(resolve(directory, "desktop.spec.ts"), "utf8");
-      for (const file of suites.filter(entry => !hostSensitive.get(resolve(entry))))
-        assert(smoke.includes(`module: "${basename(file, ".ts")}"`) ||
-          smoke.includes(`module: '${basename(file, ".ts")}'`),
-          `apps/desktop/frontend/tests/desktop.spec.ts must smoke-render ${basename(file)}`);
-    }
+    // Desktop re-runs host-sensitive suites directly and smoke-renders the rest.
+    const sensitiveSuites = suites.filter(file => hostSensitive.get(resolve(file)));
+    assert(sensitiveSuites.length > 0, "The Desktop host must keep its sensitive suites");
+    for (const file of sensitiveSuites)
+      assert(importedSuites.has(resolve(file)),
+        `${host} must exercise the host-sensitive suite ${basename(file)}`);
+    const smoke = readFileSync(resolve(directory, "desktop.spec.ts"), "utf8");
+    for (const file of suites.filter(entry => !hostSensitive.get(resolve(entry))))
+      assert(smoke.includes(`module: "${basename(file, ".ts")}"`) ||
+        smoke.includes(`module: '${basename(file, ".ts")}'`),
+        `apps/desktop/frontend/tests/desktop.spec.ts must smoke-render ${basename(file)}`);
     assert(!existsSync(resolve(directory, "fixtures.ts")), "Retired fixture forwarding must not return");
   }
   assert(!existsSync(resolve(ui, "src/lib/api.ts")), "Retired API forwarding must not return");

@@ -50,10 +50,6 @@ pub fn webview(root: &Path) -> PathBuf {
     runtime_root(root).join("webview")
 }
 
-pub fn backups(root: &Path) -> PathBuf {
-    root.join("backups")
-}
-
 /// Unwritable logs degrade to bounded memory, never another data directory.
 pub fn log_roots(root: &Path) -> Vec<PathBuf> {
     vec![root.join("logs")]
@@ -219,7 +215,6 @@ mod tests {
         assert_eq!(locks(root), root.join("locks"));
         assert_eq!(runtime_root(root), root.join("runtime"));
         assert_eq!(webview(root), root.join("runtime/webview"));
-        assert_eq!(backups(root), root.join("backups"));
         assert_eq!(log_roots(root), vec![root.join("logs")]);
     }
 

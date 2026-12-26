@@ -3,8 +3,9 @@
 import time
 
 import pytest
+from conftest_fixture_epub import epub_chapters
 from wenyi_backend.context import BackendContext, current_context
-from wenyi_core.models.document import Chapter, Document, Segment
+from wenyi_core.formats.ingest.epub_reader import read_epub
 from wenyi_core.storage.sqlite import SqliteStorage
 from wenyi_desktop.local_backend import LocalBackend
 from wenyi_desktop.main import DesktopServices
@@ -24,21 +25,12 @@ def wait_job(run_id: str, *, timeout: float = 60):
 
 def initialize(backend):
     pid = backend.create_project("Offline", "en", "zh", {"template": "标准翻译"})
-    source = backend.project_dir(pid) / "source.txt"
+    source = backend.project_dir(pid) / "source.epub"
     source.parent.mkdir(parents=True, exist_ok=True)
-    source.write_text("A short paragraph.\n", encoding="utf-8")
+    source.write_bytes(epub_chapters([("", "A paragraph.")], title="Offline"))
     store = backend.storage_for(pid)
     assert isinstance(store, SqliteStorage)
-    doc = Document(
-        title="Offline",
-        source_path=str(source),
-        fmt="txt",
-        source_lang="en",
-        target_lang="zh",
-        chapters=[
-            Chapter(index=0, title="Chapter", segments=[Segment(index=0, source="A paragraph.")])
-        ],
-    )
+    doc = read_epub(str(source), "en", "zh")
     store.init_from_document(doc)
     chapter = store.load_chapter(0)
     assert chapter is not None
@@ -51,7 +43,7 @@ def initialize(backend):
         source_path=str(source),
         book_title="Offline",
         source_sha256=manifest["source_sha256"],
-        fmt="txt",
+        fmt="epub",
     )
     backend.set_project_status(pid, "done")
     return pid, store

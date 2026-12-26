@@ -88,7 +88,7 @@ def main() -> None:
     directory = Path(sys.argv[1] if len(sys.argv) > 1 else "dist")
     if not any(directory.glob("wenyi_core-*.whl")):
         raise SystemExit("No wenyi-core wheel found")
-    for package in ("wenyi-core", "wenyi-cli"):
+    for package in ("wenyi-core",):
         prefix = package.replace("-", "_")
         for pattern, verify in (("*.whl", verify_wheel), ("*.tar.gz", verify_sdist)):
             for artifact in sorted(directory.glob(f"{prefix}-{pattern}")):

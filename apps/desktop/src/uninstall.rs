@@ -65,7 +65,7 @@ fn cleanup(root: &Path, settings: bool, projects: bool) -> Result<(), Error> {
         }
     }
     if projects {
-        for name in ["projects", "backups"] {
+        for name in ["projects"] {
             // std::fs::remove_dir_all does not traverse directory symlinks.
             remove_if_present(fs::remove_dir_all(root.join(name)))?;
         }
@@ -91,11 +91,11 @@ mod tests {
         let base =
             std::env::temp_dir().join(format!("wenyi-uninstall-links-{}", std::process::id()));
         let root = base.join("data");
-        fs::create_dir_all(root.join("backups")).unwrap();
+        fs::create_dir_all(root.join("projects")).unwrap();
         let outside = base.join("user-files");
         fs::create_dir_all(&outside).unwrap();
         fs::write(outside.join("book"), b"saved").unwrap();
-        std::os::unix::fs::symlink(&outside, root.join("backups/alias")).unwrap();
+        std::os::unix::fs::symlink(&outside, root.join("projects/alias")).unwrap();
         cleanup(&root, false, true).unwrap();
         assert_eq!(fs::read(outside.join("book")).unwrap(), b"saved");
         fs::remove_dir_all(base).unwrap();

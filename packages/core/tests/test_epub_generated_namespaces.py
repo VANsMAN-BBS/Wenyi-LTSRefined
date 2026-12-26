@@ -5,9 +5,6 @@ from zipfile import ZipFile
 
 import pytest
 from wenyi_core.formats.assemble.epub_package import EpubChapter, EpubTocEntry, write_epub
-from wenyi_core.formats.assemble.writer import assemble
-from wenyi_core.formats.ingest.segmenter import load_document
-from wenyi_core.storage.file import FileStorage
 
 XHTML = "http://www.w3.org/1999/xhtml"
 SVG = "http://www.w3.org/2000/svg"
@@ -183,31 +180,3 @@ def test_real_entity_declarations_are_rejected(tmp_path, reference):
             f"<html><body><p>{reference}</p></body></html>",
         )
     assert not out.exists()
-
-
-def test_html_export_then_epub_preserves_prefixed_svg_and_mathml(tmp_path):
-    source = tmp_path / "source.html"
-    source.write_text(
-        f'<!DOCTYPE html><html xmlns:m="{MATH}" xmlns:s="{SVG}"><head><title>Book</title></head>'
-        "<body><p>Some text.</p><m:math><m:mi>x</m:mi></m:math>"
-        '<s:svg><s:circle r="2"/></s:svg></body></html>',
-        encoding="utf-8",
-    )
-
-    def store_for(path, name):
-        store = FileStorage(str(tmp_path / name))
-        store.init_from_document(load_document(str(path), "en", "zh"))
-        return store
-
-    store = store_for(source, "source-state")
-    html = tmp_path / "exported.html"
-    assemble(store, str(source), out_path=str(html), out_format="html", about_page=False)
-    for origin, state in [(source, store), (html, store_for(html, "html-state"))]:
-        epub = origin.with_suffix(".epub")
-        assemble(state, str(origin), out_path=str(epub), out_format="epub", about_page=False)
-        raw, properties = _read(epub)
-        root = ET.fromstring(raw)
-        assert properties == {"mathml", "svg"}
-        assert root.findtext(".//m:math/m:mi", namespaces=NS) == "x"
-        assert root.find(".//s:svg/s:circle[@r='2']", NS) is not None
-        assert root.findtext(".//h:p", namespaces=NS) == "Some text."

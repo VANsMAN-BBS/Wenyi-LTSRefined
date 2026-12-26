@@ -127,9 +127,8 @@ def test_native_ingest_sniffs_legacy_encoding(raw, expected, tmp_path, monkeypat
     ],
     ids=["xhtml-cdata", "tolerant-cdata", "undeclared-cp1251", "undeclared-cp1252"],
 )
-@pytest.mark.parametrize("out_format", ["epub", "html"])
-def test_source_backed_export_reuses_legacy_saved_state(raw, out_format, tmp_path, monkeypatch):
-    source, output = tmp_path / "source.epub", tmp_path / f"output.{out_format}"
+def test_source_backed_export_reuses_legacy_saved_state(raw, tmp_path, monkeypatch):
+    source, output = tmp_path / "source.epub", tmp_path / "output.epub"
     _write_book(source, raw)
     title, segments = _legacy_resource(raw, monkeypatch)
     targets = [f"译文 {i + 1}" for i in range(len(segments))]
@@ -155,15 +154,12 @@ def test_source_backed_export_reuses_legacy_saved_state(raw, out_format, tmp_pat
         store.set_chapter_status(0, "done")
         manifest = store.load_manifest()
     with closing(FileStorage(state_dir)) as store:
-        assemble(store, str(source), str(output), out_format, bilingual=True, about_page=False)
+        assemble(store, str(source), str(output), "epub", bilingual=True, about_page=False)
         assert store.load_manifest() == manifest
         assert store.load_chapter(0).segments == segments
 
-    if out_format == "epub":
-        with ZipFile(output) as archive:
-            rendered = archive.read("content.xhtml").decode()
-    else:
-        rendered = output.read_text(encoding="utf-8")
+    with ZipFile(output) as archive:
+        rendered = archive.read("content.xhtml").decode()
     soup = BeautifulSoup(rendered, "html.parser")
     for i, segment in enumerate(segments):
         target = soup.find(id=f"part-{i}")
@@ -241,47 +237,6 @@ def test_fragment_index_keeps_first_owner_and_distinguishes_trailing_markers():
         ("on", "tn0_1"),
         ("trailing", None),
     ]
-
-
-def test_html_export_embeds_only_zip_media_and_keeps_image_only_spine_pages(tmp_path):
-    book = tmp_path / "source.epub"
-    out = tmp_path / "export.html"
-    data_uri = "data:image/png;base64,AAAA"
-    with ZipFile(book, "w") as archive:
-        archive.writestr(
-            "META-INF/container.xml", '<container><rootfile full-path="book.opf"/></container>'
-        )
-        archive.writestr(
-            "book.opf",
-            '<package><manifest><item id="a" href="Text/a.xhtml"/>'
-            '<item id="b" href="Text/b.xhtml"/></manifest>'
-            '<spine><itemref idref="a"/><itemref idref="b"/></spine></package>',
-        )
-        archive.writestr(
-            "Text/a.xhtml",
-            '<html><body><p>Body</p><img id="main" src="../Images/cover+1.png?rev=1#sample" '
-            f'srcset="{data_uri} 1x, ../Images/cover%2B1.png 2x, https://example.invalid/c.png 3x"/>'
-            '<object data="file:///missing.png"/></body></html>',
-        )
-        archive.writestr(
-            "Text/b.xhtml", '<html><body><img id="plate" src="Images/cover+1.png"/></body></html>'
-        )
-        archive.writestr("Images/cover+1.png", b"cover")
-
-    book_bytes = book.read_bytes()
-    with closing(FileStorage(str(tmp_path / "state"))) as store:
-        document = read_epub(book, "en", "zh")
-        document.chapters[0].segments[0].target = "正文"
-        store.save_manifest(store.stage_document(document))
-        assemble(store, str(book), str(out), out_format="html")
-    soup = BeautifulSoup(out.read_text(encoding="utf-8"), "html.parser")
-    embedded = "data:image/png;base64,Y292ZXI="
-    assert soup.p is not None and soup.p.string == "正文"
-    main, plate = soup.find(id="main"), soup.find(id="plate")
-    assert main is not None and plate is not None and main["src"] == plate["src"] == embedded
-    assert main["srcset"] == (f"{data_uri} 1x, {embedded} 2x, https://example.invalid/c.png 3x")
-    assert soup.object is not None and soup.object["data"] == "file:///missing.png"
-    assert book.read_bytes() == book_bytes
 
 
 def test_about_append_preserves_package_prefixes_existing_ids_and_unrelated_members(tmp_path):

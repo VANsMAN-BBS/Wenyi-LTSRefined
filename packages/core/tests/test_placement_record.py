@@ -48,26 +48,6 @@ def test_missed_notes_move_to_the_paragraph_end_and_missed_objects_wait():
     }
 
 
-def test_docx_styles_keep_found_ranges_and_map_missed_ones_proportionally():
-    items = [
-        {"id": "s0", "mode": "range", "source_start": 7, "source_end": 11, "bold": True},
-        {"id": "s1", "mode": "range", "source_start": 0, "source_end": 2, "italic": True},
-        {"id": "s2", "mode": "range", "source_start": 3, "source_end": 6, "size_pt": 14},
-    ]
-    segment = Segment(index=0, source=SOURCE, meta={"docx_styles": {"items": items}})
-    record = PlacementRecord(segment)
-    # A size alone is not worth a request; the writer applies it from the source items.
-    assert [item["id"] for item in record.items] == ["s0", "s1"]
-
-    rows = record.settle(SOURCE, TARGET, [aligned("s0", 1, 3)])
-
-    assert segment.meta["docx_styles"]["placements"] == rows
-    assert rows[0] == {**aligned("s0", 1, 3), "bold": True}
-    assert rows[1]["status"] == "fallback"
-    assert rows[1]["method"] == "proportional_source_range"
-    assert (rows[1]["target_start"], rows[1]["target_end"], rows[1]["italic"]) == (0, 1, True)
-
-
 def test_items_outside_only_keep_their_earlier_rows_as_the_same_objects():
     items = [
         {"id": "a", "mode": "point", "relation": "noteref", "source_start": 2},
@@ -84,9 +64,9 @@ def test_items_outside_only_keep_their_earlier_rows_as_the_same_objects():
 
 
 def test_a_paragraph_without_positioned_items_records_nothing():
-    segment = Segment(index=0, source=SOURCE, meta={"docx_style": {"bold": True}})
+    segment = Segment(index=0, source=SOURCE, meta={"source_digest": "unchanged"})
     record = PlacementRecord(segment)
 
     assert record.items == []
     assert record.settle(SOURCE, TARGET, [aligned("x", 0, 1)]) == []
-    assert segment.meta == {"docx_style": {"bold": True}}
+    assert segment.meta == {"source_digest": "unchanged"}

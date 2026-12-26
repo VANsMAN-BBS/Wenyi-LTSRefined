@@ -12,7 +12,6 @@ agents/ingest/glossary/assemble/RunStore. Lower layers must never import this mo
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from typing import Any
 
 from wenyi_core.config import Config
@@ -43,9 +42,9 @@ class Orchestrator:
         storage: Storage | None = None,
         *,
         allow_glossary_notes: bool = False,
-        mineru_token_resolver: Callable[[], str | None] | None = None,
         workflow_run_id: str | None = None,
         customization: BookCustomization | None = None,
+        require_glossary_pin: bool = False,
     ):
         """Assemble shared runtime and domain services without domain I/O."""
         self.config = config
@@ -55,11 +54,11 @@ class Orchestrator:
             storage=storage,
             allow_glossary_notes=allow_glossary_notes,
             customization=customization,
+            workflow_run_id=workflow_run_id,
+            require_glossary_pin=require_glossary_pin,
         )
         self.client = self._runtime.client
-        self._preparation = PreparationService(
-            self._runtime, mineru_token_resolver=mineru_token_resolver
-        )
+        self._preparation = PreparationService(self._runtime)
         self._annotations = AnnotationService(self._runtime)
         self._translation = TranslationService(self._runtime, self._annotations)
         self._review = ReviewService(self._runtime, workflow_run_id=workflow_run_id)

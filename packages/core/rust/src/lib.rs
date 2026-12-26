@@ -1,14 +1,10 @@
 //! Python bindings for Core's native document engines.
 
 mod alignment;
-mod docx;
 mod epub;
-mod fb2;
 mod html;
-mod pdf;
-mod text;
 
-use std::{collections::HashMap, path::PathBuf};
+use std::path::PathBuf;
 
 use epub::{archive, export as writer, generate, ingest as reader, workers, Token};
 use pyo3::{
@@ -122,20 +118,6 @@ fn generate_epub(
 }
 
 #[pyfunction]
-fn render_html_bodies(
-    py: Python<'_>,
-    source: PathBuf,
-    options: &[u8],
-    mime_types: HashMap<String, String>,
-) -> PyResult<(Vec<String>, Vec<String>)> {
-    guard(py, || {
-        let _admission = workers::admit();
-        epub::html::bodies(&source, serde_json::from_slice(options)?, &mime_types)
-    })
-    .and_then(|result| result.map_err(value_error))
-}
-
-#[pyfunction]
 fn append_about(
     py: Python<'_>,
     source: PathBuf,
@@ -149,24 +131,6 @@ fn append_about(
     .and_then(|result| result.map_err(value_error))
 }
 
-#[pyfunction]
-fn parse_text(py: Python<'_>, content: &str) -> PyResult<Vec<text::Parsed>> {
-    guard(py, || text::parse(content))
-}
-
-#[pyfunction]
-fn write_text(
-    py: Python<'_>,
-    destination: PathBuf,
-    chapters: text::Rendered,
-    bilingual: bool,
-    source_first: bool,
-    markdown: bool,
-) -> PyResult<()> {
-    guard(py, || text::write(&destination, chapters, bilingual, source_first, markdown))
-        .and_then(|result| result.map_err(|error| value_error(error.into())))
-}
-
 #[pymodule]
 fn _epub_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(xhtml_tokens, m)?)?;
@@ -174,46 +138,13 @@ fn _epub_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(ingest, m)?)?;
     m.add_function(wrap_pyfunction!(export, m)?)?;
     m.add_function(wrap_pyfunction!(render_resources, m)?)?;
-    m.add_function(wrap_pyfunction!(render_html_bodies, m)?)?;
     m.add_function(wrap_pyfunction!(append_about, m)?)?;
     m.add_function(wrap_pyfunction!(generate_epub, m)?)?;
-    m.add_function(wrap_pyfunction!(parse_text, m)?)?;
-    m.add_function(wrap_pyfunction!(write_text, m)?)?;
-    m.add_function(wrap_pyfunction!(parse_fb2, m)?)?;
-    m.add_function(wrap_pyfunction!(fb2_title, m)?)?;
-    m.add_function(wrap_pyfunction!(fb2_binaries, m)?)?;
     #[cfg(feature = "panic-injection")]
     m.add_function(wrap_pyfunction!(panic_injection_probe, m)?)?;
-    docx::register(m)?;
     epub::edit::register(m)?;
     html::register(m)?;
-    pdf::register(m)?;
     Ok(())
-}
-
-#[pyfunction]
-fn parse_fb2<'py>(
-    py: Python<'py>,
-    content: &str,
-    fallback: &str,
-    path: &str,
-    source_lang: &str,
-    target_lang: &str,
-) -> PyResult<Bound<'py, PyBytes>> {
-    let data = guard(py, || fb2::ingest(content, fallback, path, source_lang, target_lang))
-        .and_then(|result| result.map_err(value_error))?;
-    Ok(PyBytes::new(py, &data))
-}
-
-#[pyfunction]
-fn fb2_title(py: Python<'_>, content: &str, fallback: &str) -> PyResult<String> {
-    guard(py, || Ok(fb2::title(fb2::parse(content)?.root_element(), fallback)))
-        .and_then(|result| result.map_err(value_error))
-}
-
-#[pyfunction]
-fn fb2_binaries(py: Python<'_>, content: &str) -> PyResult<Vec<(String, String, String)>> {
-    guard(py, || fb2::binaries(content)).and_then(|result| result.map_err(value_error))
 }
 
 #[cfg(feature = "panic-injection")]

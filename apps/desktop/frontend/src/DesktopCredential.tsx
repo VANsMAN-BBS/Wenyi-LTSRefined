@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { credentialQuery, readCredential } from "./credentials";
-import { updateCredentialSafety } from "./updateSafety";
 import { useDesktopI18n } from "./i18n";
 import type { CredentialFieldProps } from "@wenyi/ui/platform";
 import { ErrorNotice, Button, PasswordInput } from "@wenyi/ui/primitives";
@@ -27,12 +26,6 @@ export function DesktopCredential({ connection, storedConnection, edit, onEdit }
       .catch(() => { if (active) setStored(undefined); });
     return () => { active = false; };
   }, [storedConnection, manual]);
-  const hasEdit = edit !== undefined;
-  useEffect(() => {
-    const field = Symbol("provider-key");
-    updateCredentialSafety(field, hasEdit);
-    return () => updateCredentialSafety(field, false);
-  }, [hasEdit]);
   const savedValue = manual && stored?.id === storedConnection ? stored?.value : undefined;
   const placeholder = edit === undefined && status?.mode === "environment" && status.available
     ? t("credentials.environmentPlaceholder", { name: status.environment || "" })

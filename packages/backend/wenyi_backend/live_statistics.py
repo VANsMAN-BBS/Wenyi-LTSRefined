@@ -37,9 +37,9 @@ class LiveStatistics:
     """Publish immutable run-baseline plus current client usage, never ledger increments."""
 
     def __init__(
-        self, redis: StatisticsCache, project_id: str, run_id: str, store: StatisticsStore
+        self, cache: StatisticsCache, project_id: str, run_id: str, store: StatisticsStore
     ) -> None:
-        self.redis = redis
+        self.cache = cache
         self.project_id = project_id
         self.run_id = run_id
         self.store = store
@@ -97,10 +97,10 @@ class LiveStatistics:
                     "total_seconds": sum(row["elapsed_seconds"] for row in runs.values()),
                 },
             }
-            self.redis.set(
+            self.cache.set(
                 f"project:{self.project_id}:stats", json.dumps(snapshot), ex=LIVE_TTL_SECONDS
             )
-            self.redis.publish(
+            self.cache.publish(
                 f"project:{self.project_id}",
                 json.dumps(
                     {
@@ -144,7 +144,7 @@ class LiveStatistics:
 
 
 def read_live_statistics(
-    redis: StatisticsCache, project_id: str, job: dict[str, Any]
+    cache: StatisticsCache, project_id: str, job: dict[str, Any]
 ) -> dict[str, Any] | None:
     """Accept only a snapshot belonging to the currently executing job.
 
@@ -155,7 +155,7 @@ def read_live_statistics(
     if job.get("status") != "running":
         return None
     try:
-        raw = redis.get(f"project:{project_id}:stats")
+        raw = cache.get(f"project:{project_id}:stats")
         if not raw:
             return None
         snapshot = json.loads(raw)

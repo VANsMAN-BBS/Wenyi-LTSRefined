@@ -12,6 +12,7 @@ from zipfile import ZipFile
 
 import pytest
 from bs4 import BeautifulSoup
+from conftest_fixture_epub import epub_chapters
 from desktop_test_support import initialize, wait_job
 from fastapi.testclient import TestClient
 from wenyi_backend.context import current_context, use_context
@@ -142,8 +143,10 @@ def test_export_after_parse_uses_original_without_initializing(desktop):
     content = client.get(f"/desktop/projects/{pid}/exports/{created.json()['export_id']}/content")
     assert content.status_code == 200
     with ZipFile(BytesIO(content.content)) as archive:
-        chapter = next(name for name in archive.namelist() if name.endswith("/ch0.xhtml"))
-        assert "A short paragraph." in archive.read(chapter).decode()
+        assert any(
+            name.endswith(".xhtml") and "A short paragraph." in archive.read(name).decode()
+            for name in archive.namelist()
+        )
     assert not backend.get_project(pid)["initialized"]
     assert not fake.calls
 
@@ -305,16 +308,16 @@ def test_terminal_status_survives_unavailable_storage(desktop_context, monkeypat
     assert failed_job["error"] == "Worker failed"
 
 
-@pytest.mark.parametrize("name,fmt", [("book.txt", "text"), ("book.md", "markdown")])
-def test_parsed_book_exposes_read_only_chapters_before_preparation(desktop, name, fmt):
+def test_parsed_book_exposes_read_only_chapters_before_preparation(desktop):
     client, backend, fake = desktop
-    pid = upload(client, name=name, content=b"# First\n\nSource one.\n\n# Second\n\nSource two.\n")
+    content = epub_chapters([("First", "Source one."), ("Second", "Source two.")], title="Book")
+    pid = upload(client, name="book.epub", content=content)
     root = f"/projects/{pid}"
     store = backend.storage_for(pid)
     parsed = store.read_artifact("parsed_document.json")
     assert not store.exists()
     assert fake.calls == []
-    assert client.get(root + "/preview").json()["fmt"] == fmt
+    assert client.get(root + "/preview").json()["fmt"] == "epub"
     detail = client.get(root).json()
     assert detail["initialized"] is False
     assert detail["chapter_count"] == 2
@@ -516,14 +519,19 @@ def test_snapshot_export_download_and_ownership(desktop):
     chapter.segments[0].target = "后续编辑"
     store.save_chapter(chapter)
     assert snapshot.load_chapter(0).segments[0].target == "译文"
-    response = client.post(f"/projects/{pid}/exports", json={"format": "txt", "about_page": False})
+    response = client.post(f"/projects/{pid}/exports", json={"format": "epub", "about_page": False})
     assert response.status_code == 200, response.text
     job = wait_job(response.json()["job_id"])
     assert job["status"] == "done", job
     eid = response.json()["export_id"]
     download = client.get(f"/projects/{pid}/exports/{eid}/download")
     assert download.status_code == 200, download.text
-    assert "后续编辑" in download.text
+    with ZipFile(BytesIO(download.content)) as archive:
+        assert any(
+            "后续编辑" in archive.read(name).decode()
+            for name in archive.namelist()
+            if name.endswith(".xhtml")
+        )
     assert client.get(f"/projects/{other}/exports/{eid}/download").status_code == 404
     assert client.get(f"/projects/{other}/exports").json() == []
     store.close()
@@ -710,7 +718,6 @@ def test_parallel_translation_isolates_pause_failure_resume_and_usage(
             assert len({id(clients[pid][0]) for pid in pids}) == 3
             assert client.get("/settings").status_code == 200
             assert client.post(f"/projects/{pids[1]}/translate").status_code == 409
-            assert client.post("/desktop/updates/prepare").status_code == 409
             if outcome == "paused":
                 assert client.post(f"/projects/{first}/pause").status_code == 200
                 assert cancelled[first].wait(3)
@@ -879,10 +886,14 @@ def test_two_apps_isolate_same_project_requests_workers_and_thread_context(tmp_p
                 backend = context.repository
                 assert isinstance(backend, LocalBackend)
                 backend.create_project(f"Owner {owner}", "en", "zh", {}, project_id=pid)
-                source = backend.project_dir(pid) / "source.txt"
+                source = backend.project_dir(pid) / "source.epub"
                 source.parent.mkdir(parents=True)
-                source.write_text(f"Distinct source for owner {owner}.", encoding="utf-8")
-                backend.set_project_source(pid, str(source), f"Owner {owner}", fmt="txt")
+                source.write_bytes(
+                    epub_chapters(
+                        [("", f"Distinct source for owner {owner}.")], title=f"Owner {owner}"
+                    )
+                )
+                backend.set_project_source(pid, str(source), f"Owner {owner}", fmt="epub")
             lifespan = stack.enter_context(ExitStack())
             lifespans.append(lifespan)
             client = lifespan.enter_context(

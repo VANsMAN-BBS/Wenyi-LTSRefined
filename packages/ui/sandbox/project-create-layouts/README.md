@@ -41,9 +41,9 @@ With workspace frontend dependencies and Playwright Chromium installed, validate
 pnpm -C packages/ui exec node sandbox/project-create-layouts/check.mjs
 ```
 
-检查包括独立文件打开、离线交互、默认值、文件校验、PDF 选项及短窗口布局。
+检查包括独立文件打开、离线交互、默认值、文件校验及短窗口布局。
 设置 `DELTA_SCRATCH_DIR` 时还会将三张预览图写到该目录。
 
 The checks cover direct-file loading, offline interactions, defaults, file validation,
-PDF options and short windows. When `DELTA_SCRATCH_DIR` is set, three preview images
+short windows. When `DELTA_SCRATCH_DIR` is set, three preview images
 are also written to that directory.

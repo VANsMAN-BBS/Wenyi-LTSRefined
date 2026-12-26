@@ -12,13 +12,13 @@ Check the items that apply to this change; explain anything you skipped.
 - [ ] `uv run --no-sync ruff check <changed python paths>` and `uv run --no-sync ruff format --check <changed python paths>`
 - [ ] `git diff --check` is clean for the changed files
 - [ ] Bug fixes include a regression test; refactors reuse existing tests
-- [ ] Frontend changes: `pnpm -C apps/web typecheck`, `pnpm -C apps/web build` (and the Desktop frontend when touched)
-- [ ] User-visible flows: affected Playwright E2E suites pass
-- [ ] Install, entry-point, or packaging changes: clean default install plus sdist/wheel build verified
+- [ ] Frontend changes: `pnpm -C apps/desktop/frontend typecheck`, `build`, `typecheck:tests` and `pnpm test:frontend-boundaries`
+- [ ] User-visible flows: affected Desktop Playwright E2E suites pass
+- [ ] Installer or sidecar changes: Windows x64 NSIS installer built and `desktop_pe.py` / sidecar smoke verified
 - [ ] Prompt, glossary, polish, or review semantics changed: quality tradeoffs described
 - [ ] Documentation updated when behavior, configuration, or contracts changed
 - [ ] No real API keys or private book data committed; ignored local data left untouched
 
 ## Risks and follow-ups
 
-<!-- Known limitations, migration notes, or planned follow-up work. -->
+<!-- Known limitations or planned follow-up work. -->

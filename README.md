@@ -1,159 +1,67 @@
-<div align="center">
+# Wenyi Desktop
 
-<h1>
-  <img src="docs/images/wenyi-emblem.png" alt="" width="280">
-  <br>
-  <img src="docs/images/wenyi-wordmark-en.svg" alt="Wenyi" width="180" height="54">
-</h1>
+Wenyi Desktop is a Windows x64 desktop application for translating and reviewing long-form EPUB
+books. It runs locally with SQLite and a bundled Python engine, supports multiple model providers
+and routes, and keeps each book's translation state separate from the shared glossary catalog.
 
-**Bringing literature into your language.**
+## Download and install
 
-A desktop app for translating books and long-form writing, with the whole work in view.
+Official Windows x64 builds are published from
+[VANsMAN-BBS/Wenyi-LTSRefined](https://github.com/VANsMAN-BBS/Wenyi-LTSRefined). Run the NSIS
+installer (`*_x64-setup.exe`). The installer lets you choose the program folder, installs the
+WebView2 bootstrapper if needed, and can be installed for the current user without administrator
+rights. A separate data directory can be selected when starting the app with `--data-dir`.
 
-[**Download**](https://github.com/BigDawnGhost/wenyi/releases/latest) · [**Documentation**](https://bigdawnghost.github.io/wenyi/) · [**Quick start**](#quick-start) · [**Community**](#community)
+See [docs/installation.md](docs/installation.md) and [docs/upgrade.md](docs/upgrade.md).
 
-[![License](https://img.shields.io/badge/license-GPLv3-D4B56A?style=flat-square&labelColor=00263D)](LICENSE)
-[![Stars](https://img.shields.io/github/stars/BigDawnGhost/wenyi?style=flat-square&labelColor=00263D&color=D4B56A)](https://github.com/BigDawnGhost/wenyi/stargazers)
-[![Discord](https://img.shields.io/badge/Discord-join-D4B56A?style=flat-square&labelColor=00263D&logo=discord&logoColor=white)](https://discord.gg/sM3AQcF5D2)
+## What it does
 
-**English** | [简体中文](docs/zh/README.md)
+- Imports EPUB books, parses chapters, displays source/translation text and lets you read and
+  edit the translated result in the project workspace.
+- Translates batches with concurrent multi-project support, pause/resume, failure recovery and
+  optional precision generation.
+- Runs whole-book Review and an explicitly enabled Review Autofix step; publishes results only
+  through the autofix index and keeps saved translations on failures.
+- Manages an independent shared glossary catalog and per-project glossary links; every running
+  task pins an immutable glossary snapshot and resumes from the original pin.
+- Logs task progress, provider calls, token usage and diagnostics.
+- Exports the edited translation as an EPUB, preserving the source package's HTML/CSS, images,
+  fonts, navigation and annotation resources.
 
+Wenyi Desktop supports EPUB only. It does not include CLI, Web server, Docker, PostgreSQL/Redis,
+Anki export, standalone PDF/DOCX/FB2/TXT/Markdown/HTML processing, automatic updates or automatic
+database backups.
 
-<a href="https://hellogithub.com/repository/BigDawnGhost/wenyi" target="_blank"><img src="https://abroad.hellogithub.com/v1/widgets/recommend.svg?rid=648c0ab0997c42479027e360f604fa23&claim_uid=EkLpt1FHIqRrade&theme=small" alt="Featured｜HelloGitHub" /></a>
+## Documentation
 
-</div>
+- [Installation](docs/installation.md)
+- [Upgrading and uninstalling](docs/upgrade.md)
+- [Using Wenyi Desktop](docs/usage.md)
+- [Data directories and safety](docs/data-directory.md)
+- [Providers and models](docs/providers.md)
+- [Glossary libraries](docs/glossary.md)
+- [Architecture](docs/architecture.md)
+- [Development](docs/development.md)
+- [Windows build](docs/windows-build.md)
+- [Testing](docs/testing.md)
+- [Release notes](docs/releasing.md) and [CHANGELOG.md](CHANGELOG.md)
 
-## Why Wenyi
+## Development quick start
 
-Made for long-form texts: novels, social-science monographs, narrative nonfiction, and more.
+Requirements: Windows 10/11 x64, Python 3.10+ (3.12 recommended), Node.js 26.13+, pnpm 9.15.9,
+Rust 1.89+ and a Windows C toolchain (MSVC Build Tools and Windows SDK, or a configured GNU target),
+and WebView2 Runtime. NSIS is downloaded and cached under `target/.tauri` by Tauri when building the
+installer.
 
-<table>
-<tr>
-<td width="50%" valign="top">
-
-**Whole-book context**
-
-Chapter summaries, a book synopsis, and recent translation keep each passage connected to the rest of the work.
-
-</td>
-<td width="50%" valign="top">
-
-**Consistent terminology**
-
-Names and terms are collected as the book is translated. Conflicts are shown for you to resolve, and your choices guide later passages.
-
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-
-**Translation and review**
-
-Polishing and evidence-based whole-book review work alongside paragraph editing with revision history.
-
-</td>
-<td width="50%" valign="top">
-
-**Resumable progress**
-
-Completed work is saved as you go. Reopen a project and continue where it stopped.
-
-</td>
-</tr>
-</table>
-
-### How it works
-
-![Workflow: understand the book, translate chapters in order, unify terms, review the whole book, then export.](docs/images/workflow-en.svg)
-
-For each stage and a detailed diagram, see the [translation workflow](docs/guide/pipeline.md).
-
-## Quick start
-
-| | Best for | Get started |
-|---|---|---|
-| **Desktop** (recommended) | Translating and proofreading on your own computer | [Download](https://github.com/BigDawnGhost/wenyi/releases/latest) · [Guide](docs/guide/desktop.md) |
-| **CLI** | Terminal use and automation | [Install](#cli) · [Guide](docs/guide/cli.md) |
-| **Agent** | Having an agent translate, check, and correct books for you | [Install the skill](https://github.com/BigDawnGhost/wenyi-skill) |
-| **Web** | A self-hosted browser workspace | [Deployment guide](docs/guide/web.md) |
-
-### Desktop
-
-1. Download the `wenyi-desktop-*` package for Windows, macOS, or Linux from [GitHub Releases](https://github.com/BigDawnGhost/wenyi/releases/latest).
-2. Open **Settings → Models & connections**, choose a provider, enter your API key if required, and save.
-3. Create a project, import a book, and start translating. Proofread it in the app, then export.
-
-The installer includes everything needed to run Wenyi. Projects stay on your computer; text is sent to the model service you choose.
-
-### CLI
-
-With Python 3.10+ and [uv](https://docs.astral.sh/uv/), install [wenyi-cli](https://pypi.org/project/wenyi-cli/) and create the default configuration:
-
-```bash
-uv tool install wenyi-cli
-wenyi models list
+```powershell
+uv sync --locked --all-packages --group dev
+pnpm install --frozen-lockfile
+pnpm desktop:build --bundles nsis
 ```
 
-Review the new `config.yaml`, then set your key and translate. DeepSeek is the default provider:
-
-```bash
-export DEEPSEEK_API_KEY="YOUR_DEEPSEEK_API_KEY"
-wenyi translate book.epub
-```
-
-See the [CLI guide](docs/guide/cli.md) for Windows commands and other providers.
-
-The same translation engine can be used from Python, for your own formats and workflows: [Python SDK](docs/sdk/index.md).
-
-## Supported formats
-
-| Input | Export | What to expect |
-|---|---|---|
-| **EPUB** | EPUB, DOCX, HTML, TXT, Markdown | Keeps the original styles, images, contents, and links where possible |
-| **PDF** (MinerU, default) | EPUB, DOCX, HTML, TXT, Markdown | Converts pages to reflowable text; requires a MinerU API key |
-| **PDF** (BabelDOC, optional) | PDF, EPUB, DOCX, HTML, TXT, Markdown | Preserves page layout where possible; requires a text layer |
-| **DOCX** | DOCX, EPUB, HTML, TXT, Markdown | Keeps headings, lists, simple tables, and common styles where possible |
-| **HTML, FB2, TXT, Markdown** | EPUB, DOCX, HTML, TXT, Markdown | Keeps chapters and paragraphs; other formatting varies |
-
-Bilingual editions are available for supported formats. See the [format reference](docs/reference/formats.md) for details and limitations.
-
-## Before you start
-
-- **Quality** depends on the model you choose. Check important passages yourself.
-- **Token use** grows with polishing and whole-book review, which can take several passes.
-- **Disk space** grows with book length.
-
-## Community
-
-Wenyi is a personal project created to help bring books and long-form writing across languages. Bug reports, ideas, and pull requests are welcome.
-
-- **Chat:** [Discord](https://discord.gg/sM3AQcF5D2) or QQ group 1055065098
-- **Report a bug or request a feature:** [GitHub Issues](https://github.com/BigDawnGhost/wenyi/issues)
-- **Share ideas and questions:** [GitHub Discussions](https://github.com/BigDawnGhost/wenyi/discussions)
-- **Contribute:** [Contributing guide](CONTRIBUTING.md)
-- **Mirror in China:** [AtomGit](https://atomgit.com/BigDawnGhost/wenyi)
-
-<p align="center">
-  <a href="https://www.readfrog.app/zh?utm_source=github&utm_medium=readme&utm_campaign=wenyi&utm_content=en" target="_blank"><img src="docs/images/read-frog-banner.png" alt="陪读蛙：在浏览器里沉浸式双语翻译网页、划词与 YouTube 字幕，免费安装，开始翻译。" /></a>
-</p>
-
-## Sponsors
-
-<table>
-  <tr>
-    <td align="center" width="240">
-      <a href="https://queryone.casa" target="_blank">
-        <img src="docs/images/queryone-logo.svg" alt="QueryOne api" width="200" />
-      </a>
-    </td>
-    <td>
-      Thanks to <a href="https://queryone.casa" target="_blank"><b>QueryOne api</b></a> for sponsoring this project! Built for <b>ultra-low pricing</b>, QueryOne provides an official-protocol AI API relay (Claude / OpenAI / Gemini) ideal for token-heavy book translation in Wenyi, Claude Code, Codex, and custom SDKs — alongside <b>direct account top-ups</b> (Claude, ChatGPT, Gemini, Grok) and an integrated <b>Infinite Canvas</b> for multimodal image &amp; video creation. Get started at <a href="https://queryone.casa" target="_blank">queryone.casa</a>.
-    </td>
-  </tr>
-</table>
+See [docs/windows-build.md](docs/windows-build.md) for details and the generated installer path.
 
 ## License
 
-Wenyi's own code is licensed under the [GNU General Public License v3.0](LICENSE) (`GPL-3.0-only`). Third-party components keep their own licenses; see the [notices for Rust dependencies](packages/core/THIRD_PARTY_NOTICES.md) in the Core native extension.
-
-The optional BabelDOC bridge is a separate AGPL-licensed service that runs in its own process and is accessed over HTTP.
+GPL-3.0-only. See [LICENSE](LICENSE) and third-party notices in
+[packages/core/THIRD_PARTY_NOTICES.md](packages/core/THIRD_PARTY_NOTICES.md).

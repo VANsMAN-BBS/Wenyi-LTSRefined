@@ -76,7 +76,7 @@ export function registerTests() {
         await expect(notes).toHaveAccessibleDescription(chinese ? /增加模型用量/ : /additional model tokens/);
         await expect(precisionSwitch).toBeChecked({ checked: precision });
         await page.getByLabel(chinese ? "上传原文" : "Upload source", { exact: true }).setInputFiles({
-          name: "academic.txt", mimeType: "text/plain", buffer: Buffer.from("A public test argument."),
+          name: "academic.epub", mimeType: "application/epub+zip", buffer: Buffer.from("A public test argument."),
         });
         await page.getByRole("button", {
           name: chinese ? "创建项目" : "Create project", exact: true,
@@ -116,7 +116,7 @@ export function registerTests() {
     await expect(style).toHaveText("Literary");
     await expect(precisionSwitch).not.toBeChecked();
     await page.getByLabel("Upload source", { exact: true }).setInputFiles({
-      name: "book.txt", mimeType: "text/plain", buffer: Buffer.from("A public test story."),
+      name: "book.epub", mimeType: "application/epub+zip", buffer: Buffer.from("A public test story."),
     });
     await page.getByRole("button", { name: "Create project", exact: true }).click();
     await expect(page).toHaveURL(`/projects/${pid}`);

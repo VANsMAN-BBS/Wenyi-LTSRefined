@@ -1,7 +1,7 @@
 [project]
 name = "wenyi-core"
 dynamic = ["version"]
-description = "Shared translation engine for multilingual long-form documents."
+description = "EPUB translation engine and native markup helpers for Wenyi Desktop."
 readme = "README.md"
 license = "GPL-3.0-only"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
@@ -16,25 +16,19 @@ dependencies = [
     "httpx>=0.27",
     "httpx2>=2.12", # The OpenAI SDK's transport; its errors drive retry classification.
     "lxml>=5.0,!=6.2.0", # 6.2.0 drops XML namespaces from BeautifulSoup trees.
-    "pypdf>=6.14.2",
     "google-genai>=2.13.0",
     "json-repair>=0.61,<1",
     "tiktoken>=0.14.0",
-    "markdown-it-py>=4,<5",
-    "mdit-py-plugins>=0.7,<0.8",
-    "latex2mathml>=3.81.1,<4",
 ]
 
 [project.urls]
-Repository = "https://github.com/BigDawnGhost/wenyi"
-Documentation = "https://github.com/BigDawnGhost/wenyi/blob/main/docs/development/architecture.md"
+Repository = "https://github.com/VANsMAN-BBS/Wenyi-LTSRefined"
+Documentation = "https://github.com/VANsMAN-BBS/Wenyi-LTSRefined/blob/main/docs/architecture.md"
 
 [tool.uv]
 # Keep this in sync with CLI's cache keys: its metadata pins the shared SCM version.
 cache-keys = [
     { git = { commit = true, tags = true } },
-    { file = "../cli/pyproject.toml" },
-    { file = "../cli/hatch_build.py" },
     { file = "../core/pyproject.toml" },
     { file = "../core/hatch_build.py" },
 ]

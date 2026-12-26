@@ -11,7 +11,6 @@ import { join } from "node:path";
 const HERE = import.meta.dirname;
 const ROOTS = [
   join(HERE, "..", "src"),
-  join(HERE, "..", "..", "..", "apps", "web", "src"),
   join(HERE, "..", "..", "..", "apps", "desktop", "frontend", "src"),
 ];
 

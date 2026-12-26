@@ -10,17 +10,8 @@ from wenyi_backend.routers import export
 from wenyi_backend.schemas import ExportRequest
 
 
-@pytest.mark.parametrize(
-    "source_fmt,meta,expected",
-    [
-        ("docx", {}, "docx"),
-        ("pdf", {"pdf_export": "babeldoc"}, "pdf"),
-        ("text", {}, "epub"),
-    ],
-)
-def test_export_defaults_and_failure_records(
-    monkeypatch, backend_context, source_fmt, meta, expected
-):
+def test_export_defaults_and_failure_records(monkeypatch, backend_context):
+    source_fmt, meta, expected = "epub", {}, "epub"
     from wenyi_core.config import Config
 
     records, statuses = [], []
@@ -58,26 +49,3 @@ def test_export_defaults_and_failure_records(
     assert raised.value.status_code == 503
     assert records[0][0] == expected
     assert statuses[0][:2] == (9, "error")
-
-
-def test_non_babeldoc_pdf_request_is_rejected_before_admission(monkeypatch, backend_context):
-    monkeypatch.setattr(
-        export,
-        "require_project",
-        lambda pid: {"id": pid, "fmt": "pdf", "initialized": True},
-    )
-    close = []
-    monkeypatch.setattr(
-        export,
-        "storage_for",
-        lambda pid: SimpleNamespace(
-            load_manifest=lambda: {"meta": {"mineru": True}}, close=lambda: close.append(pid)
-        ),
-    )
-
-    with pytest.raises(HTTPException, match="PDF export is only available for BabelDOC") as error:
-        asyncio.run(export.create_export("p", ExportRequest(format="pdf")))
-
-    assert error.value.status_code == 422
-    backend_context.exports.admit_export.assert_not_called()
-    assert close == ["p"]

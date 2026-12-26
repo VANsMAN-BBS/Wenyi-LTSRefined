@@ -56,8 +56,8 @@ class ReviewService:
         )
 
     def session_terms(self, store: Storage) -> list[GlossaryTerm]:
-        """Return the final glossary snapshot used by this review."""
-        return store.all_terms()
+        """Return the immutable task glossary snapshot used by review and Autofix."""
+        return self._runtime.task_glossary_terms(store)
 
     def _review_config_snapshot(self) -> dict[str, Any]:
         """Snapshot review configuration for persisted metadata and reuse checks."""

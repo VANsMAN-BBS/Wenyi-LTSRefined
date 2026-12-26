@@ -2,21 +2,12 @@
 
 from types import SimpleNamespace
 
-import pytest
 from wenyi_backend.routers import configuration, projects
 from wenyi_core.formats.assemble.writer_common import output_formats
 
 
-@pytest.mark.parametrize(
-    "source_fmt,meta",
-    [
-        ("epub", {}),
-        ("pdf", {"mineru": True}),
-        ("pdf", {"pdf_export": "babeldoc"}),
-        ("pdf", {"babeldoc": True}),
-    ],
-)
-def test_project_formats_follow_manifest_not_current_parser(monkeypatch, source_fmt, meta):
+def test_project_formats_follow_manifest_not_current_parser(monkeypatch):
+    source_fmt, meta = "epub", {}
     project = {"id": "p", "fmt": source_fmt, "initialized": True}
     monkeypatch.setattr(projects, "require_project", lambda pid: project.copy())
     monkeypatch.setattr(projects, "chapter_summaries", lambda project: [])
@@ -31,18 +22,15 @@ def test_project_formats_follow_manifest_not_current_parser(monkeypatch, source_
 
     result = projects.get_project("p")
 
-    assert result["output_formats"] == output_formats({"meta": meta})
-    assert ("pdf" in result["output_formats"]) == (
-        meta.get("pdf_export") == "babeldoc" or bool(meta.get("babeldoc"))
-    )
+    assert result["output_formats"] == output_formats({"meta": meta}) == ["epub"]
     assert closed == ["p"]
 
 
-def test_capabilities_advertise_only_babeldoc_pdf_export():
-    assert configuration.capabilities()["pdf"] == {
-        "backends": ["mineru", "babeldoc"],
-        "export_backends": ["babeldoc"],
-    }
+def test_capabilities_advertise_only_epub():
+    capabilities = configuration.capabilities()
+    assert capabilities["input_formats"] == ["epub"]
+    assert capabilities["output_formats"] == ["epub"]
+    assert "pdf" not in capabilities
 
 
 def test_capabilities_name_the_recommended_model_of_providers_that_have_one():

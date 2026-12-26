@@ -6,16 +6,14 @@ import asyncio
 import json
 import os
 import sys
-from dataclasses import asdict, replace
+from dataclasses import replace
 from functools import partial
 from typing import TextIO, cast
 
 from wenyi_backend.context import BackendContext, use_context
 from wenyi_backend.execution import process, runner
 from wenyi_backend.execution.bindings import workflow_dependencies
-from wenyi_core.formats.pdf_bridge.connection import BridgeConnection, use_bridge_connection
 
-from .babeldoc_plugin import DEFAULT_BRIDGE
 from .diagnostics import Reporter, scope
 from .local_backend import LocalBackend
 from .local_credentials import CredentialStore, system_keyring
@@ -66,13 +64,6 @@ def execute(request, options, send):
     )
     services = _PipeServices(backend, send)
     context = assemble_context(backend, credentials, services)
-    bridge = options["bridge"]
-
-    def bridge_connection(url):
-        if bridge is not None and url.rstrip("/") == DEFAULT_BRIDGE:
-            return BridgeConnection(**bridge)
-        return services.babeldoc.connection(url)
-
     salt = options["diagnostic_salt"]
     reporter = None
     if salt is not None:
@@ -81,7 +72,6 @@ def execute(request, options, send):
     try:
         with (
             use_context(context),
-            use_bridge_connection(bridge_connection),
             scope(reporter, project_ref=request.project_id, run_ref=request.run_id),
         ):
             return runner.execute(request, workflow_dependencies(context), preclaimed=True)
@@ -118,7 +108,6 @@ def workflow_supervisor(context: BackendContext, diagnostics: Reporter | None):
             "library_root": str(backend.library_root) if backend.library_root else None,
             "install_root": str(backend.install_root) if backend.install_root else None,
             "credentials": settings.credentials.session_snapshot(),
-            "bridge": _bridge_snapshot(services),
             "diagnostic_salt": diagnostics.salt.hex() if diagnostics is not None else None,
         }
 
@@ -147,12 +136,3 @@ def workflow_supervisor(context: BackendContext, diagnostics: Reporter | None):
             )
 
     return run
-
-
-def _bridge_snapshot(services: DesktopServices) -> dict | None:
-    from wenyi_core.formats.pdf_bridge.client import BabeldocBridgeError
-
-    try:
-        return asdict(services.babeldoc.connection(DEFAULT_BRIDGE))
-    except BabeldocBridgeError:
-        return None

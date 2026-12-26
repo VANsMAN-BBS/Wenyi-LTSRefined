@@ -34,8 +34,6 @@ export function checkHostImport(file, specifier, options) {
     const normalized = target.replaceAll("\\", "/");
     assert(!normalized.startsWith(sharedSource), `Private UI import: ${specifier}`);
     assert(!normalized.includes("/tests/"), `Runtime imports test support: ${specifier}`);
-    const host = file.replaceAll("\\", "/").includes("/apps/web/") ? "/apps/desktop/" : "/apps/web/";
-    assert(!normalized.includes(host), `Cross-host import: ${specifier}`);
   }
 }
 

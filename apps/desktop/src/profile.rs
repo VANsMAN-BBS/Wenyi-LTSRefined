@@ -1,4 +1,4 @@
-//! Shared engine admission and an exclusive upgrade lease over user-level data.
+//! Shared engine admission and an exclusive maintenance lease over user-level data.
 use std::{
     fs::{self, File, OpenOptions, TryLockError},
     path::{Path, PathBuf},
@@ -20,7 +20,7 @@ impl Gate {
     fn acquire(directory: &Path) -> Result<Self, String> {
         let file = open(&directory.join(".desktop-profile-admission.lock"))?;
         file.try_lock()
-            .map_err(|_| "This Desktop profile is preparing an update; retry after it ends.")?;
+            .map_err(|_| "This Desktop profile is busy with another maintenance operation; retry after it ends.")?;
         Ok(Self(file))
     }
 }
@@ -125,7 +125,7 @@ fn writers(directory: &Path, owned: Option<&str>, refuse_live: bool) -> Result<(
             Err(TryLockError::WouldBlock) if !refuse_live => {}
             Err(TryLockError::WouldBlock) => {
                 return Err(
-                    "A Desktop engine is still writing; close it and retry the update.".into(),
+                    "A Desktop engine is still writing; close it and retry the operation.".into(),
                 );
             }
             Err(TryLockError::Error(_)) => {
@@ -142,7 +142,7 @@ impl Profile {
         let _gate = Gate::acquire(directory)?;
         let file = open(&directory.join(".desktop-profile.lock"))?;
         file.try_lock_shared()
-            .map_err(|_| "This Desktop profile is preparing an update; retry after it ends.")?;
+            .map_err(|_| "This Desktop profile is busy with another maintenance operation; retry after it ends.")?;
         writers(directory, None, false)?;
         Ok(Self {
             directory: directory.into(),
@@ -159,7 +159,7 @@ impl Profile {
             // The gate excludes new startups until our shared lease is restored.
             file.lock_shared()
                 .map_err(|_| "Could not restore Desktop profile admission.")?;
-            return Err("Close the other Desktop instances before installing this update.".into());
+            return Err("Close the other Desktop instances before removing or maintaining local data.".into());
         }
         let upgrade = Upgrade {
             file,
@@ -365,7 +365,9 @@ except RuntimeError:
     #[test]
     fn native_parent_with_live_writer() {
         use std::io::{BufRead, BufReader, Read, Write};
-        use std::process::{Command, Stdio};
+        use std::process::Stdio;
+        #[cfg(not(windows))]
+        use std::process::Command;
         let Some(root) = std::env::var_os("WENYI_ORPHAN_TEST_ROOT") else {
             return;
         };
@@ -557,7 +559,7 @@ with socket.socket() as listener:
         fs::remove_dir_all(root).unwrap();
         assert!(
             refused,
-            "another updater admitted a still-writing orphan engine"
+            "another maintenance operation admitted a still-writing orphan engine"
         );
     }
 }

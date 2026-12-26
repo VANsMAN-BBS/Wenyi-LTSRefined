@@ -8,11 +8,6 @@
  */
 export const IpcErrorCodes = {
   ipcFailure: "ipc_failure",
-  updateBusy: "update_busy",
-  updateUnavailable: "update_unavailable",
-  updateCheckFailed: "update_check_failed",
-  updateInstallFailed: "update_install_failed",
-  updateBackupFailed: "update_backup_failed",
   exportSourceUnavailable: "export_source_unavailable",
   exportRequestInvalid: "export_request_invalid",
   exportDestinationInvalid: "export_destination_invalid",

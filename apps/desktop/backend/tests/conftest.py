@@ -98,3 +98,7 @@ def desktop(tmp_path):
             yield client, backend, fake
     finally:
         backend.close()
+
+
+# Test-only EPUB wrapper for legacy short-text workflow fixtures.
+from conftest_fixture_epub import _epub_upload_fixture  # noqa: E402,F401

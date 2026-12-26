@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import os
 import stat
-import tempfile
 from contextlib import ExitStack, contextmanager
 from io import BufferedReader, RawIOBase
 from pathlib import Path
@@ -189,55 +188,3 @@ def _read_file(directory: _Directory, name: str) -> bytes:
         if (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
             raise ValueError("Export changed while reading")
         return payload
-
-
-def _asset_resources(
-    directory: _Directory, prefix: str, depth: int = 0
-) -> Iterator[tuple[str, bytes]]:
-    if depth > 64:
-        raise ValueError("Export assets are nested too deeply")
-    for name in directory.names():
-        metadata = directory.metadata(name)
-        if stat.S_ISLNK(metadata.st_mode) or getattr(metadata, "st_file_attributes", 0) & 0x400:
-            raise ValueError("Export assets contain a link")
-        if stat.S_ISDIR(metadata.st_mode):
-            child = _Directory(directory.path / name, directory)
-            try:
-                yield from _asset_resources(child, f"{prefix}/{name}", depth + 1)
-            finally:
-                child.close()
-        elif stat.S_ISREG(metadata.st_mode):
-            yield f"{prefix}/{name}", _read_file(directory, name)
-        else:
-            raise ValueError("Export assets contain a non-regular file")
-
-
-def html_document(file: Path) -> BinaryIO:
-    """Convert legacy HTML-plus-assets history to one temporary, self-contained HTML.
-
-    Reuse the pinned-directory inventory so conversion cannot read unrelated files,
-    symlinks or resources swapped outside the published export.
-    """
-    from wenyi_core.formats.assemble.html_resources import _embed_html_resources
-
-    output = tempfile.TemporaryFile()
-    try:
-        with _root(file.parent) as directory:
-            html = _read_file(directory, file.name).decode("utf-8")
-            name = f"{file.stem}.assets"
-            try:
-                child = _Directory(directory.path / name, directory)
-            except FileNotFoundError:
-                resources = {}
-            else:
-                try:
-                    resources = dict(_asset_resources(child, name))
-                finally:
-                    child.close()
-            rendered = _embed_html_resources(html, source_dir="", zip_resources=resources)
-        output.write(rendered.encode("utf-8"))
-        output.seek(0)
-        return output
-    except BaseException:
-        output.close()
-        raise

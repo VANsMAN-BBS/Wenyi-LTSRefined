@@ -1,5 +1,5 @@
-//! Backfill canonical standalone HTML and MinerU chapter templates. A declined
-//! resource is rendered afresh by the compatibility renderer, never partly native.
+//! Backfill canonical EPUB XHTML resources. A declined resource is rendered
+//! afresh by the compatibility renderer, never partly native.
 
 use std::collections::{HashMap, HashSet};
 

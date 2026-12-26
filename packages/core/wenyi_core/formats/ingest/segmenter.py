@@ -7,16 +7,11 @@ lets the writer merge them into the original paragraph/EPUB element.
 from __future__ import annotations
 
 import os
-from collections.abc import Callable
 from copy import deepcopy
 
 from ...models import KIND_TEXT, Chapter, Document, Segment
 from ...text.tokens import count_tokens, split_text
 from .epub_reader import read_epub
-from .fb2_reader import read_fb2
-from .html_reader import read_html
-from .pdf_reader import read_pdf
-from .text_reader import read_text
 
 
 def split_long_segments(chapters: list[Chapter], max_tokens: int) -> None:
@@ -70,56 +65,13 @@ def load_document(
     *,
     cache_dir: str | None = None,
     source_hash: str | None = None,
-    pdf_backend: str = "mineru",
-    babeldoc_bridge_url: str = "http://127.0.0.1:8765",
-    babeldoc_pages: str | None = None,
-    babeldoc_timeout: float = 600.0,
-    mineru_token_resolver: Callable[[], str | None] | None = None,
 ) -> Document:
-    """Dispatch by extension; resolve MinerU credentials only for uncached PDF conversion."""
+    """Load an EPUB document and optionally split oversized segments."""
+    del cache_dir, source_hash
     ext = os.path.splitext(path)[1].lower()
-    if ext == ".epub":
-        doc = read_epub(path, source_lang, target_lang)
-    elif ext in (".md", ".markdown", ".txt", ".text"):
-        doc = read_text(path, source_lang, target_lang)
-    elif ext == ".fb2":
-        doc = read_fb2(path, source_lang, target_lang)
-    elif ext in (".html", ".htm", ".xhtml"):
-        doc = read_html(path, source_lang, target_lang)
-    elif ext == ".pdf":
-        if cache_dir is None:
-            raise ValueError("PDF input requires a run-state cache directory")
-        if pdf_backend == "babeldoc":
-            from .pdf_babeldoc import read_pdf_babeldoc
-
-            doc = read_pdf_babeldoc(
-                path,
-                source_lang,
-                target_lang,
-                bridge_url=babeldoc_bridge_url,
-                pages=babeldoc_pages,
-                cache_dir=cache_dir,
-                timeout=babeldoc_timeout,
-            )
-        else:
-            doc = read_pdf(
-                path,
-                source_lang,
-                target_lang,
-                cache_dir=cache_dir,
-                source_hash=source_hash,
-                mineru_token_resolver=mineru_token_resolver,
-            )
-    elif ext == ".docx":
-        from .docx_reader import read_docx
-
-        doc = read_docx(path, source_lang, target_lang)
-    else:
-        raise ValueError(
-            f"Unsupported format: {ext} (supported: .epub / .txt / .md / .fb2 / .html / .xhtml / .pdf / .docx)"
-        )
-
-    # BabelDOC IDs are tied to layout; never split those paragraphs by token budget.
-    if split_segments and split_segments > 0 and not (doc.meta or {}).get("babeldoc"):
+    if ext != ".epub":
+        raise ValueError(f"Unsupported format: {ext} (supported: .epub)")
+    doc = read_epub(path, source_lang, target_lang)
+    if split_segments and split_segments > 0:
         split_long_segments(doc.chapters, split_segments)
     return doc

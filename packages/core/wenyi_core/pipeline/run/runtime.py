@@ -41,9 +41,16 @@ class PipelineRuntime:
         *,
         allow_glossary_notes: bool = False,
         customization: BookCustomization | None = None,
+        workflow_run_id: str | None = None,
+        require_glossary_pin: bool = False,
     ):
         """Initialize the shared LLM client, usage checkpoint and model steps."""
         self.storage = storage
+        self.workflow_run_id = workflow_run_id
+        self.require_glossary_pin = require_glossary_pin
+        self._task_glossary: tuple[tuple[Any, ...], str] | None = None
+        self._task_glossary_checked = False
+        self._task_glossary_event_logged = False
         self.config = config
         self.customization = customization or BookCustomization()
         if customization is not None:
@@ -66,6 +73,75 @@ class PipelineRuntime:
         """Check generation permission, independently of consuming saved glossary notes."""
         if self.config.pipeline.glossary_note_workers and not self._allow_glossary_notes:
             raise ValueError("Incremental glossary notes require an opted-in workflow runner.")
+
+    def task_glossary_terms(self, store: Storage) -> list[Any]:
+        """Return the immutable task glossary snapshot, never a live library reread.
+
+        Direct library/SDK callers without a workflow run id and legacy tests keep the
+        live-store fallback. Desktop workflow runners require a pin and fail clearly when
+        it is missing rather than silently switching to a newer shared glossary.
+        """
+        if not self.workflow_run_id:
+            return store.all_terms()
+        if not self._task_glossary_checked:
+            self._task_glossary_checked = True
+            from wenyi_core.glossary.catalog import (
+                GlossaryPinMissing,
+                load_task_glossary_overlay,
+                load_task_glossary_pin,
+            )
+
+            snapshot = load_task_glossary_pin(store, self.workflow_run_id)
+            if snapshot is None:
+                if self.require_glossary_pin:
+                    raise GlossaryPinMissing(
+                        f"Task {self.workflow_run_id} has no pinned glossary snapshot; "
+                        "refusing to use the live shared glossary"
+                    )
+                return store.all_terms()
+            overlay = load_task_glossary_overlay(store, self.workflow_run_id)
+            pinned_sources = {term.source for term in snapshot.terms}
+            merged = tuple(snapshot.terms) + tuple(
+                term for term in overlay if term.source not in pinned_sources
+            )
+            self._task_glossary = (merged, snapshot.digest)
+            if not self._task_glossary_event_logged:
+                store.log_event(
+                    "task_glossary_pinned",
+                    task_id=self.workflow_run_id,
+                    snapshot_digest=snapshot.digest,
+                    term_count=len(snapshot.terms),
+                )
+                self._task_glossary_event_logged = True
+        if self._task_glossary is None:
+            if self.require_glossary_pin:
+                from wenyi_core.glossary.catalog import GlossaryPinMissing
+
+                raise GlossaryPinMissing(
+                    f"Task {self.workflow_run_id} has no pinned glossary snapshot; "
+                    "refusing to use the live shared glossary"
+                )
+            return store.all_terms()
+        return list(self._task_glossary[0])
+
+    def record_task_glossary_terms(self, store: Storage, terms: list[Any]) -> None:
+        """Keep this task's own extracted terms visible without rereading the live library."""
+        if not self.workflow_run_id or not terms:
+            return
+        if not self._task_glossary_checked:
+            self.task_glossary_terms(store)
+        if self._task_glossary is None:
+            return
+        from wenyi_core.glossary.catalog import record_task_glossary_overlay
+
+        overlay = record_task_glossary_overlay(store, self.workflow_run_id, terms)
+        current = list(self._task_glossary[0])
+        seen = {term.source for term in current}
+        for term in overlay:
+            if term.source not in seen:
+                current.append(term)
+                seen.add(term.source)
+        self._task_glossary = (tuple(current), self._task_glossary[1])
 
     def get_store(self, run_dir: str, *, create: bool = True) -> Storage:
         """Bind injected Web storage or construct CLI file storage at the boundary."""

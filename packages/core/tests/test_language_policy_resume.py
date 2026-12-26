@@ -188,9 +188,7 @@ def test_target_language_revision_preserves_saved_translations_and_glossary(tmp_
     assert len(client.calls) == call_count
 
 
-def test_builtin_font_and_unused_languages_do_not_invalidate_paid_checkpoints(
-    tmp_path, monkeypatch
-):
+def test_unused_language_profile_does_not_invalidate_paid_checkpoints(tmp_path, monkeypatch):
     source, config, store = book(tmp_path)
     Orchestrator(config, client=FakeClient(handler=routing_handler), storage=store).run(str(source))
     reference = store.read_artifact(CHECKPOINT)
@@ -199,8 +197,6 @@ def test_builtin_font_and_unused_languages_do_not_invalidate_paid_checkpoints(
     def revised_json(path):
         queried.append(path)
         data = read_json(path)
-        if path == "languages/zh.json":
-            data["policy"]["target"]["docx.chinese_font"]["options"] = {"font": "Arial"}
         return (
             {**data, "target_guidance": "unused revision"} if path == "languages/vi.json" else data
         )
@@ -213,7 +209,7 @@ def test_builtin_font_and_unused_languages_do_not_invalidate_paid_checkpoints(
     assert store.read_artifact(CHECKPOINT) == reference
     assert "languages/vi.json" not in queried
     export = Orchestrator(config, client=client, storage=store).run_assemble(
-        str(source), out_format="docx"
+        str(source), out_format="epub"
     )
     assert export["outputs"]
     assert client.calls == []

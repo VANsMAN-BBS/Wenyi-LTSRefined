@@ -1,4 +1,4 @@
-# Wenyi configuration (experimental multilingual fiction translation)
+# Wenyi Desktop configuration (multilingual EPUB translation)
 # Configure model providers, workflow stages and output here; no code changes are needed.
 
 language:
@@ -12,7 +12,7 @@ llm:
   # Optionally override its thinking effort with routes.<operation>.thinking.
   # Budget and quota estimates divide prompt bytes by 2.0 by default; set
   # budget.token_estimate_divisor to 1.0 to keep the previous byte estimate.
-  # Inspect effective settings with: wenyi models list
+  # Inspect effective settings in the Desktop Models view.
 
 # ── Segmentation ─────────────────────────────────────────────────────────────────
 segment:
@@ -24,7 +24,7 @@ segment:
 # ── Pipeline options (quality and cost)───────────────────────────────────────────
 pipeline:
   # Body translation and Reviewer requests always use the full glossary.
-  review: true # Run final review after whole-book translation; disable with --no-review
+  review: true # Run final review after whole-book translation
   # Additional structural retries for standard translation and each precision stage; 0 disables retries.
   align_retry_limit: 2
   polish: true # Polish the full translation using polish.body; enabled by default and adds substantial cost
@@ -37,7 +37,7 @@ pipeline:
   # Larger values reduce splitting but may exceed model limits or reduce summary quality.
   synopsis_source_tokens: 8000 # Maximum source tokens per chapter-digest chunk
   synopsis_reduce_tokens: 12000 # Maximum joined digest tokens per merge and per generated summary
-  annotation_alignment: true # Align translated annotations; EPUB uses fallback markers, PDF omits failed items
+  annotation_alignment: true # Align translated annotations; EPUB uses fallback markers for failed items
   annotation_alignment_concurrency: 4 # Maximum concurrent per-annotation requests for a logical paragraph with multiple annotations
   review_concurrency: 4 # Concurrent review blocks over a read-only translation/glossary snapshot; 1 runs serially
   review_output_retries: 2 # Additional retries for malformed single-paragraph review output; 2 allows 3 attempts total
@@ -47,23 +47,17 @@ pipeline:
   review_fix_loop: true # Revise an in-memory shadow translation and review it blindly; this loop does not publish changes
   review_fix_max_rounds: 2 # At most two replacement rounds; consecutive clean confirmations also affect total review rounds
   review_clean_confirmations: 2 # Require two consecutive clean rounds to accept the shadow translation
-  review_autofix: true # Publish review revisions to formal chapters; use --no-autofix for recommendations only
-  # PDF backend: mineru (default, supports scans) | babeldoc (optional, preserves layout via external AGPL HTTP bridge)
-  pdf_backend: mineru
-  babeldoc_bridge_url: http://127.0.0.1:8765
-  # babeldoc_pages: "15"   # Optional page restriction for the bridge (one-based)
-  babeldoc_timeout: 600
+  review_autofix: true # Publish review revisions to formal chapters; disable for recommendations only
 
 # ── Paths ─────────────────────────────────────────────────────────────────
 paths:
-  state_dir: state # Run state, intermediate chapter files and glossary
+  state_dir: state # Run state for embedded/library callers; Desktop stores state in SQLite
 
 # ── Output ───────────────────────────────────────────────────────────────────
 output:
   mono: true # Monolingual output (<title>.<target-language>.epub; default target is zh)
   bilingual: false # Bilingual output (<title>.<target-language>-bi.epub)
   bilingual_order: target_first # target_first=translation first; source_first=source first
-  # PDF places the first version on the left; other formats use paragraph order.
-  # true=preserve source styles; false=muted source in EPUB/HTML, normal body text in DOCX
+  # true=preserve source styles; false=muted source in bilingual EPUB
   bilingual_preserve_source_style: false
   about_page: true # Append an About This Translation page

@@ -18,6 +18,7 @@ from wenyi_core.storage.run_store import source_sha256
 from wenyi_core.storage.sqlite import SqliteStorage
 
 from tests.fake_llm import MeteredFakeClient, routing_handler
+from tests.sample_data import write_sample_epub
 from tests.storage_fixtures import MemoryArtifacts
 
 
@@ -40,10 +41,10 @@ def test_full_workflow_preserves_review_and_legacy_reports_on_resume(tmp_path, s
     )
     store = storage_type(str(tmp_path / "state"))
     client = MeteredFakeClient(handler=routing_handler)
-    output = str(tmp_path / "translated.txt")
+    output = str(tmp_path / "translated.epub")
     try:
         first = Orchestrator(config, client=client, storage=store).run_all(
-            str(source), out_format="txt", out_path=output
+            str(source), out_format="epub", out_path=output
         )
         assert store.read_artifact("report.json") is None
         assert "report" not in first
@@ -56,7 +57,7 @@ def test_full_workflow_preserves_review_and_legacy_reports_on_resume(tmp_path, s
 
         resumed_client = MeteredFakeClient(handler=routing_handler)
         resumed = Orchestrator(config, client=resumed_client, storage=store).run_all(
-            str(source), out_format="txt", out_path=output
+            str(source), out_format="epub", out_path=output
         )
 
         assert store.read_artifact("report.json") == legacy
@@ -98,8 +99,8 @@ def test_review_rounds_resume_and_events_use_artifacts_without_creating_files(tm
 def test_preparation_reuses_matching_preview_and_invalidates_changed_settings(
     tmp_path, monkeypatch
 ):
-    source = tmp_path / "book.txt"
-    source.write_text("First chapter\n\nA short story.\n", encoding="utf-8")
+    source = tmp_path / "book.epub"
+    write_sample_epub(source)
     config = Config.from_dict(
         {"language": {"source": "en", "target": "zh"}, "llm": {"preset": "fake"}}
     )

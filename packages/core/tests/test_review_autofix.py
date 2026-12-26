@@ -123,11 +123,9 @@ class TestReviewAutofix(unittest.TestCase):
             )
             orch = Orchestrator(_config(str(Path(directory, "state"))), client=FakeClient())
             annotation_align = Mock()
-            style_align = Mock()
             orch._review_autofix._publisher._annotations.align_annotations_after_batch = (
                 annotation_align
             )
-            orch._review_autofix._publisher._docx_styles.align_styles_after_batch = style_align
 
             fixed = orch._review_autofix.run(store, outcome, [])
 
@@ -145,9 +143,7 @@ class TestReviewAutofix(unittest.TestCase):
             self.assertEqual(index["records"][0]["source_change"]["issue_keys"], ["issue-1"])
             self.assertEqual(fixed.result["autofix"]["applied_segment_count"], 1)
             annotation_align.assert_called_once()
-            style_align.assert_called_once()
             view = annotation_align.call_args.kwargs["segments"]
-            self.assertIs(view, style_align.call_args.kwargs["segments"])
             self.assertIs(view[0], annotation_align.call_args.args[1].segments[0])
 
     def test_final_issues_reuse_agent_loop_after_changes_then_use_fixer(self):

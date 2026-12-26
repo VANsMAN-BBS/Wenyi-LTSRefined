@@ -29,8 +29,11 @@ def translation_revision(store: Storage, config: Config) -> bool:
         checkpoint.get(phase) != reference for phase, reference in references.items()
     )
     if not changed:
+        # Resume must verify pinned implementations, but an unchanged policy set
+        # must not append duplicate resolution events or rewrite the checkpoint.
         for reference in references.values():
             verify_plan_artifact(store, reference)
+        return False
     for plan in current.values():
         persist_plan(store, plan)
     analysis_changed = (

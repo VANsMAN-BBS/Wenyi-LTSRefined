@@ -61,7 +61,65 @@ def review_items(storage, rid: str, result: dict, autofix: dict) -> list[dict[st
         records.append(record)
     used_changes: set[int] = set()
     used_records: set[int] = set()
-    chapters = {}
+
+    # Resolve every chapter excerpt from one batch read instead of reopening the
+    # manifest for each issue, change, publication or evidence reference.
+    referenced: set[int] = set()
+
+    def references(row: object) -> None:
+        if not isinstance(row, dict):
+            return
+        ci = integer_index(row.get("chapter"))
+        ti = integer_index(row.get("index"))
+        if ci is not None and ti is not None and ci >= 0 and ti >= 0:
+            referenced.add(ci)
+        refs = row.get("evidence_refs")
+        if isinstance(refs, list):
+            for ref in refs:
+                if not isinstance(ref, str):
+                    continue
+                match = re.fullmatch(r"ch(\d+):text(\d+):seg(\d+)", ref)
+                if match:
+                    referenced.add(int(match.group(1)))
+
+    for row in _rows(result.get("issues")):
+        references(row)
+    for row in details.values():
+        references(row)
+    for row in changes:
+        references(row)
+    for row in records:
+        references(row)
+        references(row.get("publication"))
+    batch_loader = getattr(storage, "load_chapters", None)
+    chapters: dict[int, tuple[str, object] | None] = {}
+    if referenced:
+        if callable(batch_loader):
+            loaded = batch_loader(sorted(referenced))
+            for ci in referenced:
+                chapter = loaded.get(ci)
+                chapters[ci] = (
+                    (
+                        chapter.meta.get("title_translated") or chapter.title,
+                        chapter.text_segments,
+                    )
+                    if chapter is not None
+                    else None
+                )
+        else:
+            for ci in referenced:
+                try:
+                    chapter = storage.load_chapter(ci)
+                except (KeyError, FileNotFoundError):
+                    chapter = None
+                chapters[ci] = (
+                    (
+                        chapter.meta.get("title_translated") or chapter.title,
+                        chapter.text_segments,
+                    )
+                    if chapter is not None
+                    else None
+                )
 
     def location(chapter_index, text_index, expected_segment=None):
         ci, ti = integer_index(chapter_index), integer_index(text_index)

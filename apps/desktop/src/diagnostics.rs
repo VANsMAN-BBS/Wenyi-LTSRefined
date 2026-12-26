@@ -355,7 +355,6 @@ fn attributes(input: BTreeMap<String, Value>) -> BTreeMap<String, Value> {
                         | "catalog"
                         | "ownership"
                         | "local_credentials"
-                        | "babeldoc_plugin"
                         | "locks"
                         | "tasks"
                         | "router"

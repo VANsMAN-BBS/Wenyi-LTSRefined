@@ -49,7 +49,7 @@ export function registerTests() {
       const about = preferences.getByRole("switch", { name: aboutName, exact: true });
       const order = preferences.getByRole("combobox", { name: orderName, exact: true });
       const style = preferences.getByRole("switch", { name: styleName, exact: true });
-      await expect(preferences.getByText(chinese ? "PDF 除外。" : "Not for PDF.", { exact: true })).toBeVisible();
+      await expect(preferences.getByText(chinese ? "适用于双语 EPUB 导出。" : "Applies to bilingual EPUB exports.", { exact: true })).toBeVisible();
       await expect(preferences.getByRole("switch")).toHaveCount(2);
       await expect(about).toBeChecked();
       await expect(order).toHaveText(targetFirst);

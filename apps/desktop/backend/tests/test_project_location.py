@@ -277,7 +277,7 @@ def test_a_project_created_through_the_route_lands_in_the_chosen_folder(tmp_path
             assert directory.parent == chosen
             # The source was written into the directory the record names, so the
             # upload and the record cannot disagree about where the project is.
-            assert list(directory.glob("source-*.txt"))
+            assert list(directory.glob("source-*.epub"))
             assert Path(context.data_dir) not in directory.parents
     finally:
         backend.close()

@@ -11,21 +11,18 @@ from os import PathLike, fspath
 from typing import Literal
 
 from ..i18n.policy.models import PolicyPlan
-from ..models.document import validate_pdf_source_format
 from .assemble import policy as _policy
 from .assemble import writer as _writer
 from .assemble.export_view import AssembleStore
-from .assemble.writer_common import _OUT_EXT, default_output_format
+from .assemble.writer_common import default_output_format
 
 
 class BookExport:
     """One edition of a saved book, decided before anything is written.
 
     ``state`` is book state of the built-in workflow, or a snapshot of it, and ``original`` is
-    the file it was read from. Without ``format`` the state decides: HTML and DOCX stay as they
-    are, a PDF read with a bridge becomes a PDF, and anything else an EPUB. Creating an export
-    reads the whole state and writes nothing, so an impossible choice fails before any file
-    exists.
+    the EPUB it was read from. Exports are EPUB only. Creating an export reads the whole state
+    and writes nothing, so an impossible choice fails before any file exists.
     """
 
     def __init__(
@@ -40,12 +37,10 @@ class BookExport:
         about_page: bool = True,
     ) -> None:
         manifest = state.load_manifest()
-        validate_pdf_source_format(manifest)
         if format is None:
             format = default_output_format(manifest)
-        elif format not in _OUT_EXT:
-            supported = " / ".join(_OUT_EXT)
-            raise ValueError(f"Unsupported output format: {format} (supported: {supported})")
+        elif format != "epub":
+            raise ValueError(f"Unsupported output format: {format} (supported: epub)")
         self._state = state
         self._original = fspath(original)
         self._format = format
@@ -80,14 +75,11 @@ class BookExport:
         manifest = self._state.load_manifest()
         _writer.validate_output_path(self._state, manifest, self._original, fspath(destination))
 
-    def write(
-        self, destination: str | PathLike[str] | None = None, *, pdf_timeout: float = 600.0
-    ) -> str:
-        """Write the edition and return its path.
+    def write(self, destination: str | PathLike[str] | None = None) -> str:
+        """Write the EPUB edition and return its path.
 
         Without ``destination`` it goes to ``output/`` beside the original, as
-        ``book.zh.epub`` or ``book.zh-bi.epub``. ``pdf_timeout`` limits how many seconds the
-        bridge may take to write a PDF.
+        ``book.zh.epub`` or ``book.zh-bi.epub``.
         """
         return _writer.assemble(
             self._state,
@@ -98,6 +90,5 @@ class BookExport:
             order=self._order,
             preserve_source_style=self._preserve_source_style,
             about_page=self._about_page,
-            babeldoc_timeout=pdf_timeout,
             language_policy=self._policy,
         )

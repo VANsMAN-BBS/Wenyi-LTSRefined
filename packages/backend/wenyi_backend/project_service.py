@@ -32,6 +32,22 @@ def require_project(pid: str, projects: ProjectReader) -> dict:
     return project
 
 
+def require_project_catalog(pid: str, projects: ProjectReader) -> dict:
+    """Check existence from the catalog row when a host exposes one.
+
+    Admission paths only need identity/status before taking the write lock. They
+    must not open the project database and parse its manifest twice. Hosts without
+    a lightweight catalog row keep the full project read.
+    """
+    catalog = getattr(projects, "catalog_project", None)
+    if callable(catalog):
+        project = catalog(pid)
+        if project is None:
+            raise ApiError(PROJECT_NOT_FOUND, 404, "project not found")
+        return project
+    return require_project(pid, projects)
+
+
 def busy(project: dict) -> bool:
     return project.get("status") in RUNNING_PROJECT_STATUSES
 
@@ -39,7 +55,7 @@ def busy(project: dict) -> bool:
 @contextmanager
 def project_write(pid: str, projects: ProjectReader, storage_for: Callable[[str], BackendStorage]):
     """Serialize API writes against queued and running domain operations."""
-    require_project(pid, projects)
+    require_project_catalog(pid, projects)
     storage = storage_for(pid)
     try:
         with storage.lock(blocking=False):
@@ -48,7 +64,14 @@ def project_write(pid: str, projects: ProjectReader, storage_for: Callable[[str]
                 raise ApiError(PROJECT_BUSY, 409, "project already has a running task")
             yield project, storage
     except BlockingIOError as error:
-        raise ApiError(PROJECT_BUSY, 409, "project already has a running task") from error
+        from wenyi_core.storage.project_lock import ProjectBusyError
+
+        message = (
+            str(error)
+            if isinstance(error, ProjectBusyError)
+            else "project already has a running task"
+        )
+        raise ApiError(PROJECT_BUSY, 409, message) from error
     finally:
         storage.close()
 

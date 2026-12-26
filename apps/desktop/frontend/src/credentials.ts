@@ -1,7 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { desktopComponents } from "@wenyi/shared-schema";
 import { request } from "./transport";
-import { guardCredentialWrite } from "./updateSafety";
 
 // Generated from the Desktop route that answers it, so a field added in Python
 // cannot silently drift away from what this module reads.
@@ -31,10 +30,10 @@ export async function saveCredential(
 ) {
   const secret = key.trim();
   const body = { mode: "manual", ...(secret ? { secret } : { clear: true }) };
-  const result = await guardCredentialWrite(() => request<CredentialStatus>(
+  const result = await request<CredentialStatus>(
     `/desktop/credentials/${encodeURIComponent(connection)}`,
     { method: "PUT", body: JSON.stringify(body) },
-  ));
+  );
   await queryClient.cancelQueries({ queryKey: credentialQuery.queryKey });
   const known = queryClient.getQueryData(credentialQuery.queryKey) !== undefined;
   queryClient.setQueryData<Record<string, CredentialStatus>>(

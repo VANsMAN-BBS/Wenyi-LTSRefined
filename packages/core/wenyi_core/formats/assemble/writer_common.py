@@ -9,42 +9,31 @@ from ...files.export_paths import bilingual_out_path as bilingual_out_path
 from ...i18n.languages import require_target_language
 from ...i18n.policy.models import PolicyContext
 from ...i18n.policy.resolver import resolve_policy
-from ...models.document import Chapter, Segment, supports_pdf_export
+from ...models.document import Chapter, Segment
 from ..markup.contracts import HTML_ATTRIBUTE_META_KEY
 
 _ILLEGAL_FN = re.compile(r'[\\/:*?"<>|\r\n\t]+')
 
-_OUT_EXT = {
-    "epub": ".epub",
-    "txt": ".txt",
-    "html": ".html",
-    "markdown": ".md",
-    "pdf": ".pdf",
-    "docx": ".docx",
-}
+_OUT_EXT = {".epub": "epub"}
 
 
 def output_formats(manifest: dict) -> list[str]:
-    """List book export formats supported by this saved state, not current configuration."""
-    return [fmt for fmt in _OUT_EXT if fmt != "pdf" or supports_pdf_export(manifest)]
+    """List book export formats supported by the EPUB-only product."""
+    return ["epub"]
 
 
 def output_backend(manifest: dict, fmt: str) -> str:
-    """Resolve the writer backend and reject unsupported PDF output before any writes."""
-    if fmt != "pdf":
-        return "native"
-    if not supports_pdf_export(manifest):
-        raise ValueError(
-            "PDF export is only available for BabelDOC projects; use EPUB, DOCX or HTML instead."
-        )
-    return "babeldoc"
+    """Resolve the writer backend; EPUB uses the native writer."""
+    del manifest
+    if fmt != "epub":
+        raise ValueError(f"Unsupported output format: {fmt} (supported: epub)")
+    return "native"
 
 
 def default_output_format(manifest: dict) -> str:
-    """Select the export format from the backend recorded in the same state snapshot."""
-    if manifest.get("fmt") in {"html", "docx"}:
-        return manifest["fmt"]
-    return "pdf" if supports_pdf_export(manifest) else "epub"
+    """Every Wenyi Desktop project exports EPUB."""
+    del manifest
+    return "epub"
 
 
 def _sanitize_filename(name: str, fallback: str = "translated") -> str:

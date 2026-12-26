@@ -4,10 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import importlib.metadata
-import json
 import logging
 import os
-import sqlite3
 import sys
 from contextlib import asynccontextmanager
 from dataclasses import replace
@@ -23,7 +21,6 @@ from wenyi_core.errors import SchemaTooNew
 from wenyi_core.observability import configure_logging
 
 from . import catalog, paths
-from .babeldoc_plugin import BabeldocPlugin
 from .diagnostics import (
     DiagnosticsMiddleware,
     EngineDiagnostics,
@@ -41,14 +38,6 @@ from .local_runtime import (
     statistics_snapshot,
 )
 from .settings import DesktopSettings
-from .updates import (
-    UpdateAdmissionMiddleware,
-    UpdateGuard,
-    UpgradeRecoveryRequired,
-    check_upgrade_startup,
-    upgrade_recovery_available,
-)
-from .updates import router as updates_router
 
 log = logging.getLogger(__name__)
 
@@ -58,108 +47,11 @@ log = logging.getLogger(__name__)
 HEARTBEAT_SECONDS = 30.0
 HEARTBEAT_FRAME = '{"kind": "heartbeat"}'
 
-# Old Desktop releases kept everything in one SQLite database and admitted any
-# project folder beside it. The unified layout never adopts that data: the
-# catalog refuses it and old folders stay unregistered. Startup only detects
-# the situation so the user can be given the explicit steps below; nothing is
-# migrated, moved, or rewritten (docs/development/desktop.md).
-LEGACY_IMPORT_STEPS = (
-    "Old-format Wenyi Desktop data was found in the selected data directory; "
-    "this version does not migrate it automatically.",
-    "A project folder that contains a current project.json (schema_version 2) "
-    "can be brought over with the library's Import project action. Import moves "
-    "the selected folder; import a copy if you need to keep the original.",
-    "Folders without a current project.json use an unsupported old layout and "
-    "cannot be imported; keep using the Wenyi version that created them or "
-    "export their content from that version first.",
-    "To start fresh, choose a new empty Desktop data directory; the old data is left as is.",
-)
-LEGACY_DATA_GUIDANCE = " ".join(LEGACY_IMPORT_STEPS)
-
-
-def legacy_data_report(workspace: str | Path) -> dict:
-    """Read-only scan of a data root for old-format Desktop data.
-
-    The report never writes, adopts, or moves anything, and every failure
-    degrades to "nothing found" so the check itself can never break startup.
-    """
-    root = Path(workspace)
-    report: dict = {"legacy_catalog": False, "legacy_database": False, "old_project_folders": []}
-    catalog_file = root / "catalog.sqlite3"
-    if catalog_file.is_file():
-        try:
-            connection = sqlite3.connect(f"{catalog_file.resolve().as_uri()}?mode=ro", uri=True)
-            try:
-                populated = connection.execute(
-                    "SELECT count(*) FROM sqlite_master"
-                    " WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
-                ).fetchone()[0]
-                application_id = connection.execute("PRAGMA application_id").fetchone()[0]
-                user_version = connection.execute("PRAGMA user_version").fetchone()[0]
-            finally:
-                connection.close()
-            current = (catalog.APPLICATION_ID, catalog.FORMAT_VERSION)
-            found = (application_id, user_version)
-            report["legacy_catalog"] = bool(populated) and found != current
-        except sqlite3.Error:
-            # A catalog file that cannot be confirmed as current counts as old
-            # for guidance only; catalog admission still decides startup.
-            report["legacy_catalog"] = True
-    projects = root / "projects"
-    if projects.is_dir():
-        try:
-            entries = sorted(projects.iterdir())
-        except OSError:
-            # An unreadable projects directory still yields a usable report.
-            entries = []
-        for entry in entries:
-            try:
-                if not entry.is_dir() or entry.is_symlink():
-                    continue
-                if not any(entry.iterdir()):
-                    continue
-                if (entry / paths.PROJECT_DELETING).exists():
-                    continue
-                marker = entry / paths.PROJECT_MARKER
-                if not marker.is_file():
-                    report["old_project_folders"].append(entry.name)
-                    continue
-                try:
-                    data = json.loads(marker.read_text(encoding="utf-8"))
-                except (OSError, ValueError):
-                    report["old_project_folders"].append(entry.name)
-                    continue
-                schema = data.get("schema_version") if isinstance(data, dict) else None
-                if schema != paths.PROJECT_SCHEMA_VERSION:
-                    report["old_project_folders"].append(entry.name)
-            except OSError:
-                continue
-    report["legacy_database"] = (root / "local.sqlite3").is_file()
-    return report
-
-
-def _report_legacy_data(workspace: str | Path) -> None:
-    """Guide the user about old-format data on the sidecar's own stderr.
-
-    stdout carries the parent/child protocol; a stray line before readiness
-    would break the handshake, so guidance goes to stderr, which the shell
-    only logs.
-    """
-    try:
-        report = legacy_data_report(workspace)
-    except OSError as error:
-        # Guidance is best effort; never block startup on it.
-        log.warning("Legacy data report failed: %s", error)
-        return
-    if report["legacy_catalog"] or report["legacy_database"] or report["old_project_folders"]:
-        print(LEGACY_DATA_GUIDANCE, file=sys.stderr, flush=True)
-
 
 class DesktopServices:
     def __init__(self, backend: LocalBackend):
         self.backend = backend
         self.runtime: LocalRuntime | None = None
-        self.babeldoc = BabeldocPlugin(backend.workspace)
 
     def connect(self):
         if self.runtime is None:
@@ -248,25 +140,14 @@ def create_context(
     install_root: str | Path | None = None,
 ) -> BackendContext:
     try:
-        check_upgrade_startup(workspace)
-    except UpgradeRecoveryRequired as error:
-        raise StartupFailure(StartupFailureCode.UPGRADE_RECOVERY_REQUIRED) from error
-    try:
         backend = LocalBackend(
             workspace,
             config_path,
             library_root=library_root,
             install_root=install_root,
         )
-    except (catalog.UnsupportedCatalogFormat, SchemaTooNew) as error:
-        # Only a refused stored format can point at an available snapshot.
-        # The separate offline command is still required to restore it.
-        if upgrade_recovery_available(workspace, os.environ.get("WENYI_DESKTOP_VERSION")):
-            raise StartupFailure(StartupFailureCode.UPGRADE_RECOVERY_REQUIRED) from error
-        if isinstance(error, catalog.UnsupportedCatalogFormat):
-            raise StartupFailure(StartupFailureCode.LEGACY_CATALOG) from error
-        raise
-    _report_legacy_data(workspace)
+    except catalog.UnsupportedCatalogFormat as error:
+        raise StartupFailure(StartupFailureCode.LEGACY_CATALOG) from error
     credentials = credentials or CredentialStore(backend.workspace, vault_factory=system_keyring)
     if credentials.database != backend.database:
         raise ValueError("Desktop credentials must belong to the selected data root")
@@ -287,9 +168,7 @@ def assemble_context(
         storage_for=backend.storage_for,
         read_storage_for=lambda pid: backend.storage_for(pid, create=False, upgrade=True),
         build_client=lambda config: build_local_client(config, credentials),
-        mineru_token_resolver=credentials.resolve_mineru_token,
         connection_credential=credentials.resolve,
-        babeldoc_connection=services.babeldoc.connection,
         run_workflow_sync=run_workflow_sync,
         notify_workflow_pause=services.notify_workflow_pause,
         enqueue=services.enqueue,
@@ -301,6 +180,8 @@ def assemble_context(
         update_term=lambda pid, storage, source, term: storage.update_term(source, term),
         api_token=api_token,
         remove_project=backend.remove_project,
+        storage_scope=backend.storage_scope,
+        glossary_catalog=backend.open_glossary_catalog,
     )
 
 
@@ -353,10 +234,8 @@ def create_app(
 
     from .desktop import ORIGINS
     from .routers import (
-        babeldoc_plugin,
         credentials,
         desktop_export,
-        external_credentials,
         library_location,
         project_import,
     )
@@ -398,15 +277,12 @@ def create_app(
             try:
                 with lifecycle.observe("runtime"):
                     await runtime.start()
-                with lifecycle.observe("plugins"):
-                    services.babeldoc.restore()
                 yield
             finally:
                 with lifecycle.observe("shutdown"):
                     try:
                         await runtime.stop()
                     finally:
-                        await services.babeldoc.stop()
                         services.runtime = None
                         settings.credentials.clear_session()
                         backend.close()
@@ -428,16 +304,8 @@ def create_app(
 
     app.include_router(credentials.router)
     app.include_router(desktop_export.router)
-    app.include_router(external_credentials.router)
-    app.include_router(updates_router)
-    app.include_router(babeldoc_plugin.router)
     app.include_router(project_import.router)
     app.include_router(library_location.router)
-    app.state.babeldoc_plugin = services.babeldoc
-    app.state.update_guard = UpdateGuard(services)
-    app.add_middleware(
-        UpdateAdmissionMiddleware, guard=app.state.update_guard, token=context.api_token
-    )
     if diagnostics is not None:
         app.add_middleware(DiagnosticsMiddleware, reporter=diagnostics, origins=ORIGINS)
         if settings.credentials.vault is None:

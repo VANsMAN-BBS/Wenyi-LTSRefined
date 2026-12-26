@@ -1,6 +1,8 @@
 """Project prompt selection reaches the real local runner and survives interrupted jobs."""
 
 import json
+from io import BytesIO
+from zipfile import ZipFile
 
 import pytest
 from desktop_test_support import wait_job
@@ -77,11 +79,16 @@ def test_project_genre_reaches_preparation_translation_review_and_resume(desktop
     assert not any(
         call["operation"] in {"translation.body", "polish.body"} for call in fake.calls[calls:]
     )
-    exported = client.post(root + "/exports", json={"format": "txt"})
+    exported = client.post(root + "/exports", json={"format": "epub"})
     assert exported.status_code == 200, exported.text
     export_job = wait_job(exported.json()["job_id"])
     assert export_job["status"] == "done", export_job
     assert export_job["params"]["config_snapshot"]["pipeline"]["prompt_genre"] == genre
     downloaded = client.get(root + f"/exports/{exported.json()['export_id']}/download")
     assert downloaded.status_code == 200, downloaded.text
-    assert "润0" in downloaded.text
+    with ZipFile(BytesIO(downloaded.content)) as archive:
+        assert any(
+            "润0" in archive.read(name).decode()
+            for name in archive.namelist()
+            if name.endswith(".xhtml")
+        )

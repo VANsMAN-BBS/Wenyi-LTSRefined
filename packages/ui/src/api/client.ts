@@ -7,7 +7,7 @@ import type {
   StrategyTemplate, ExportOut, EventOut, JobEnqueued, Capabilities, GlobalConfig,
   GlobalConfigInput, DraftModelPingRequest, ModelPingResult, ModelListResult, ModelListRequest,
   ProjectConfig, ReviewRun, UploadPreview, AnalysisPayload,
-  GlossaryExportFormat,
+  GlossaryExportFormat, SharedGlossaryLibrary, ProjectGlossaryLink,
 } from "./types";
 
 const request = <T>(path: string, init?: RequestInit) => platform().request<T>(path, init);
@@ -154,6 +154,77 @@ export const api = {
       body,
     }),
 
+  listSharedGlossaryLibraries: () =>
+    request<SharedGlossaryLibrary[]>("/glossary/libraries"),
+  createSharedGlossaryLibrary: (body: {
+    name: string;
+    source_lang: string;
+    target_lang: string;
+    description?: string;
+  }) =>
+    request<SharedGlossaryLibrary>("/glossary/libraries", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  updateSharedGlossaryLibrary: (
+    libraryId: string,
+    body: Partial<Pick<SharedGlossaryLibrary, "name" | "source_lang" | "target_lang" | "description">>,
+  ) =>
+    request<SharedGlossaryLibrary>(`/glossary/libraries/${encodeURIComponent(libraryId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+  deleteSharedGlossaryLibrary: (libraryId: string, force = false) =>
+    request<{ message: string }>(
+      `/glossary/libraries/${encodeURIComponent(libraryId)}?force=${force}`,
+      { method: "DELETE" },
+    ),
+  listSharedGlossaryTerms: (libraryId: string) =>
+    request<Term[]>(`/glossary/libraries/${encodeURIComponent(libraryId)}/terms`),
+  addSharedGlossaryTerm: (libraryId: string, body: Partial<Term>) =>
+    request<Term>(`/glossary/libraries/${encodeURIComponent(libraryId)}/terms`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  updateSharedGlossaryTerm: (libraryId: string, source: string, body: Partial<Term>) =>
+    request<Term>(
+      `/glossary/libraries/${encodeURIComponent(libraryId)}/terms/${encodeURIComponent(source)}`,
+      { method: "PUT", body: JSON.stringify(body) },
+    ),
+  deleteSharedGlossaryTerm: (libraryId: string, source: string) =>
+    request<{ message: string }>(
+      `/glossary/libraries/${encodeURIComponent(libraryId)}/terms/${encodeURIComponent(source)}`,
+      { method: "DELETE" },
+    ),
+  importSharedGlossary: (
+    libraryId: string,
+    body: { format: "json" | "csv"; content: string; on_conflict?: "skip" | "replace" | "error" },
+  ) =>
+    request<{ library_id: string; imported: number; updated: number; unchanged: number; skipped: number; conflicts: number }>(
+      `/glossary/libraries/${encodeURIComponent(libraryId)}/import`,
+      { method: "POST", body: JSON.stringify(body) },
+    ),
+  downloadSharedGlossary: (libraryId: string, format: "json" | "csv") =>
+    download(
+      `/glossary/libraries/${encodeURIComponent(libraryId)}/export?format=${format}`,
+      `glossary-${libraryId}.${format}`,
+    ),
+  listProjectGlossaryLibraries: (pid: string) =>
+    request<ProjectGlossaryLink[]>(`/projects/${pid}/glossary/libraries`),
+  linkProjectGlossaryLibrary: (
+    pid: string,
+    libraryId: string,
+    body: { priority?: number; enabled?: boolean } = {},
+  ) =>
+    request<ProjectGlossaryLink>(
+      `/projects/${pid}/glossary/libraries/${encodeURIComponent(libraryId)}`,
+      { method: "POST", body: JSON.stringify(body) },
+    ),
+  unlinkProjectGlossaryLibrary: (pid: string, libraryId: string) =>
+    request<{ message: string }>(
+      `/projects/${pid}/glossary/libraries/${encodeURIComponent(libraryId)}`,
+      { method: "DELETE" },
+    ),
   getReview: (pid: string, ci: number, signal?: AbortSignal) =>
     request<ChapterSegments>(`/projects/${pid}/review/${ci}`, { signal }),
   chapterWindow: (

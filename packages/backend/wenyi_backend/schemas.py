@@ -21,7 +21,6 @@ class ProjectCreate(RequestModel):
     target_lang: str = "zh"
     strategy: dict[str, Any] = Field(default_factory=dict)
     prepare: bool = False
-    pdf_backend: Literal["mineru", "babeldoc"] | None = None
     translation_mode: Literal["standard", "three_draft_synthesis"] = "standard"
     glossary_notes: bool = Field(default=False, strict=True)
     prompt_genre: Genre = DEFAULT_GENRE
@@ -194,7 +193,7 @@ class PrecisionDraftsOut(BaseModel):
 
 
 # Glossary terms.
-GlossaryExportFormat = Literal["json", "csv", "apkg"]
+GlossaryExportFormat = Literal["json", "csv"]
 
 
 class TermOut(BaseModel):
@@ -266,7 +265,7 @@ class StrategyTemplateOut(BaseModel):
 
 # Exports.
 class ExportRequest(RequestModel):
-    format: Literal["epub", "txt", "html", "markdown", "pdf", "docx"] | None = None
+    format: Literal["epub"] | None = None
     bilingual: bool = False
     order: Literal["target_first", "source_first"] = "target_first"
     about_page: bool = True
@@ -380,16 +379,10 @@ class LanguageOption(BaseModel):
     name: str
 
 
-class PDFCapabilities(BaseModel):
-    backends: list[str]
-    export_backends: list[str]
-
-
 class Capabilities(BaseModel):
     languages: list[LanguageOption]
     input_formats: list[str]
     output_formats: list[str]
-    pdf: PDFCapabilities
     providers: list[str]
     # Recommended model per provider kind; kinds without one are absent.
     default_models: dict[str, str]

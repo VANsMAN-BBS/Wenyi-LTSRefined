@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from wenyi_backend.emitters import redis_progress_fn
+from wenyi_backend.emitters import progress_fn
 from wenyi_backend.execution import exporting, runner
 from wenyi_backend.execution.contracts import ExecutionDependencies, ExecutionRequest, ExportRequest
 from wenyi_core.events import emit_progress
@@ -53,7 +53,7 @@ def execution(monkeypatch):
     monkeypatch.setattr(
         runner, "LiveStatistics", lambda *args: nullcontext(SimpleNamespace(bind_client=Mock()))
     )
-    monkeypatch.setattr(runner, "redis_progress_fn", lambda *args, **kwargs: Mock())
+    monkeypatch.setattr(runner, "progress_fn", lambda *args, **kwargs: Mock())
     return ExecutionRequest("translation", "project", "run"), dependencies, storage
 
 
@@ -87,7 +87,7 @@ def test_runner_publishes_structured_progress_for_the_current_run(
     execution, monkeypatch, label, payload
 ):
     request, dependencies, _ = execution
-    monkeypatch.setattr(runner, "redis_progress_fn", redis_progress_fn)
+    monkeypatch.setattr(runner, "progress_fn", progress_fn)
 
     def operation(request, store, progress, bind_client):
         emit_progress(progress, 1, 2, label, payload=payload)

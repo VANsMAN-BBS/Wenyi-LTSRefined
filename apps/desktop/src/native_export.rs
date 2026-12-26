@@ -470,7 +470,7 @@ impl Connection {
         let (sender, receiver) = mpsc::sync_channel(1);
         // This worker owns HTTP only, never a destination or file handle. The one-slot
         // channel bounds read-ahead and allows the saving task to stop promptly even
-        // while the server is still preparing a large HTML archive.
+        // while the server is still preparing a large export.
         std::thread::spawn(move || {
             let produce = || -> Result<()> {
                 let mut response = connection
@@ -905,7 +905,6 @@ fn pin_windows_parents(parent: &Path) -> Result<Vec<File>> {
 pub enum GlossaryFormat {
     Json,
     Csv,
-    Apkg,
 }
 
 impl GlossaryFormat {
@@ -913,7 +912,6 @@ impl GlossaryFormat {
         match self {
             Self::Json => "json",
             Self::Csv => "csv",
-            Self::Apkg => "apkg",
         }
     }
 }
@@ -938,7 +936,7 @@ fn name_is_unwritable(name: &str) -> bool {
         return true;
     }
     // A reserved name is resolved from the part before the first dot, so
-    // "CON.txt" names the device just as "CON" does.
+    // "CON.epub" names the device just as "CON" does.
     let stem = name
         .split('.')
         .next()
@@ -1181,7 +1179,7 @@ mod tests {
     }
 
     #[test]
-    fn updates_reserve_idle_saves_without_interrupting_active_operations() {
+    fn closing_reserves_idle_saves_without_interrupting_active_operations() {
         let saves = Saves::default();
         let active = saves.begin().unwrap();
         assert!(!saves.close_if_idle());
@@ -1425,10 +1423,10 @@ mod tests {
 
     fn plan(root: &Path) -> String {
         serde_json::json!({
-            "filename": "book.zh-bi.html", "extension": "html",
-            "label": "HTML",
+            "filename": "book.zh-bi.epub", "extension": "epub",
+            "label": "EPUB",
             "protected_roots": [root],
-            "request": {"format": "html", "bilingual": true}
+            "request": {"format": "epub", "bilingual": true}
         })
         .to_string()
     }
@@ -1445,11 +1443,7 @@ mod tests {
 
     #[test]
     fn glossary_saves_use_authenticated_scoped_routes_without_creating_jobs() {
-        for format in [
-            GlossaryFormat::Json,
-            GlossaryFormat::Csv,
-            GlossaryFormat::Apkg,
-        ] {
+        for format in [GlossaryFormat::Json, GlossaryFormat::Csv] {
             let fixture = Fixture::new();
             let protected = Fixture::new();
             let (connection, task) = server(vec![
@@ -1492,20 +1486,20 @@ mod tests {
         // The filesystem discards a trailing dot or space, so the file that
         // appears is not the one the plan named.
         for rejected in [
-            "CON", "con", "Con.txt", "PRN.md", "AUX", "NUL", "COM1.pdf", "COM9", "LPT1", "LPT9",
+            "CON", "con", "Con.epub", "PRN.epub", "AUX", "NUL", "COM1.epub", "COM9", "LPT1", "LPT9",
             "CONIN$", "CONOUT$", "book.", "book ", "术语.",
         ] {
             assert!(name_is_unwritable(rejected), "{rejected} must be rejected");
         }
         // Ordinary names, including ones that merely start like a device.
         for accepted in [
-            "book.md",
-            "术语.zh.docx",
-            "CONSOLE.md",
-            "COM10.md",
-            "COM0.md",
-            "LPT10.md",
-            "my-book.zh-bi.html",
+            "book.epub",
+            "术语.zh.epub",
+            "CONSOLE.epub",
+            "COM10.epub",
+            "COM0.epub",
+            "LPT10.epub",
+            "my-book.zh-bi.epub",
         ] {
             assert!(!name_is_unwritable(accepted), "{accepted} must be accepted");
         }
@@ -1514,7 +1508,7 @@ mod tests {
     #[test]
     fn plans_naming_an_unwritable_file_are_refused_before_the_dialog() {
         let fixture = Fixture::new();
-        for filename in ["CON.txt", "book.", "book "] {
+        for filename in ["CON.epub", "book.", "book "] {
             let mut plan: Value = serde_json::from_str(&plan(&fixture.0)).unwrap();
             plan["filename"] = filename.into();
             let (connection, task) = server(vec![response("200 OK", &plan.to_string(), "")]);
@@ -1523,7 +1517,7 @@ mod tests {
                 Saves::default(),
                 "project-1".into(),
                 SaveRequest::Book {
-                    options: serde_json::json!({"format": "html", "bilingual": true}),
+                    options: serde_json::json!({"format": "epub", "bilingual": true}),
                     export_id: None,
                 },
                 &FakeDialog {
@@ -1624,7 +1618,7 @@ mod tests {
     fn cancel_and_unconfirmed_overwrite_do_not_create_jobs_or_files() {
         let fixture = Fixture::new();
         let protected = Fixture::new();
-        let old = fixture.file("existing.html", b"old");
+        let old = fixture.file("existing.epub", b"old");
         for path in [None, Some(fixture.0.join("existing"))] {
             let unconfirmed = path.is_some();
             let (connection, task) = server(vec![response("200 OK", &plan(&protected.0), "")]);
@@ -1639,7 +1633,7 @@ mod tests {
             if unconfirmed {
                 let error = result.unwrap_err();
                 assert_eq!(error.code, codes::EXPORT_DESTINATION_INVALID);
-                assert!(error.message.contains("existing.html already exists"));
+                assert!(error.message.contains("existing.epub already exists"));
             } else {
                 assert!(result.unwrap().is_none());
             }
@@ -1652,7 +1646,7 @@ mod tests {
     }
 
     #[test]
-    fn open_native_dialog_prevents_update_installation() {
+    fn open_native_dialog_blocks_idle_close() {
         struct HeldDialog {
             opened: mpsc::Sender<()>,
             release: mpsc::Receiver<()>,
@@ -1690,7 +1684,7 @@ mod tests {
         assert_eq!(server.join().unwrap().len(), 1);
         assert!(
             !install_allowed,
-            "An open native save dialog must block updates"
+            "An open native save dialog must keep saves active"
         );
         assert!(saves.close_if_idle());
     }
@@ -1704,7 +1698,7 @@ mod tests {
         ] {
             let fixture = Fixture::new();
             let protected = Fixture::new();
-            let path = fixture.file("saved.html", b"old");
+            let path = fixture.file("saved.epub", b"old");
             let (connection, task) =
                 server(vec![response("200 OK", &plan(&protected.0), ""), creation]);
             let error = run(
@@ -1731,7 +1725,7 @@ mod tests {
         for failure in ["poll", "download", "local"] {
             let fixture = Fixture::new();
             let protected = Fixture::new();
-            let path = fixture.file("saved.html", b"old");
+            let path = fixture.file("saved.epub", b"old");
             let mut responses = vec![
                 response("200 OK", &plan(&protected.0), ""),
                 response("200 OK", r#"{"export_id":7}"#, ""),
@@ -1794,7 +1788,7 @@ mod tests {
         for history in [false, true] {
             let fixture = Fixture::new();
             let protected = Fixture::new();
-            let path = fixture.file("saved.html", b"old");
+            let path = fixture.file("saved.epub", b"old");
             let mut responses = vec![response("200 OK", &plan(&protected.0), "")];
             if !history {
                 responses.push(response("200 OK", r#"{"export_id":7}"#, ""));
@@ -1836,7 +1830,7 @@ mod tests {
     fn a_file_confirmed_in_the_picker_is_replaced_without_a_second_prompt() {
         let fixture = Fixture::new();
         let protected = Fixture::new();
-        let path = fixture.file("saved.html", b"old");
+        let path = fixture.file("saved.epub", b"old");
         let (connection, task) = server(vec![
             response("200 OK", &plan(&protected.0), ""),
             response("200 OK", r#"[{"id":7,"status":"done"}]"#, ""),
@@ -1869,7 +1863,7 @@ mod tests {
     fn bounded_copy_keeps_old_destination_on_truncation_interruption_and_close() {
         let fixture = Fixture::new();
         let saves = Saves::default();
-        let path = fixture.file("saved.txt", b"old");
+        let path = fixture.file("saved.epub", b"old");
         let target = Target::new(path.clone(), &saves, &[]).unwrap();
         assert!(target.copy(&mut &b"short"[..], 99, &saves, &[]).is_err());
         assert!(target.copy(&mut &b"too long"[..], 1, &saves, &[]).is_err());
@@ -1914,7 +1908,7 @@ mod tests {
     fn changed_destination_internal_workspace_and_source_identity_are_protected() {
         let fixture = Fixture::new();
         let saves = Saves::default();
-        let path = fixture.file("source.txt", b"source");
+        let path = fixture.file("source.epub", b"source");
         let retained = File::open(&path).unwrap();
         saves
             .protect_source(path.clone(), retained.try_clone().unwrap())
@@ -1922,18 +1916,18 @@ mod tests {
         saves.protect_source(path.clone(), retained).unwrap();
         assert_eq!(lock(&saves.0 .0).sources.len(), 1);
         assert!(Target::new(path.clone(), &saves, &[]).is_err());
-        let alias = fixture.0.join("alias.txt");
+        let alias = fixture.0.join("alias.epub");
         std::fs::hard_link(&path, &alias).unwrap();
         assert!(Target::new(alias, &saves, &[]).is_err());
         assert!(Target::new(
-            fixture.0.join("new.txt"),
+            fixture.0.join("new.epub"),
             &saves,
             std::slice::from_ref(&fixture.0)
         )
         .is_err());
-        let other = fixture.file("other.txt", b"old");
+        let other = fixture.file("other.epub", b"old");
         let target = Target::new(other.clone(), &saves, &[]).unwrap();
-        std::fs::rename(&other, fixture.0.join("moved.txt")).unwrap();
+        std::fs::rename(&other, fixture.0.join("moved.epub")).unwrap();
         std::fs::write(&other, b"replacement").unwrap();
         assert!(target.copy(&mut &b"export"[..], 6, &saves, &[]).is_err());
         assert_eq!(std::fs::read(other).unwrap(), b"replacement");
@@ -1945,18 +1939,18 @@ mod tests {
     fn links_and_parent_replacement_are_rejected() {
         let fixture = Fixture::new();
         let saves = Saves::default();
-        let path = fixture.file("original.txt", b"original");
-        let link = fixture.0.join("link.txt");
+        let path = fixture.file("original.epub", b"original");
+        let link = fixture.0.join("link.epub");
         std::os::unix::fs::symlink(&path, &link).unwrap();
         assert!(Target::new(link, &saves, &[]).is_err());
         let dir = fixture.0.join("folder");
         std::fs::create_dir(&dir).unwrap();
-        let target = Target::new(dir.join("out.txt"), &saves, &[]).unwrap();
+        let target = Target::new(dir.join("out.epub"), &saves, &[]).unwrap();
         std::fs::rename(&dir, fixture.0.join("old-folder")).unwrap();
         std::fs::create_dir(&dir).unwrap();
         assert!(target.copy(&mut &b"x"[..], 1, &saves, &[]).is_err());
-        assert!(!dir.join("out.txt").exists());
-        assert!(!fixture.0.join("old-folder/out.txt").exists());
+        assert!(!dir.join("out.epub").exists());
+        assert!(!fixture.0.join("old-folder/out.epub").exists());
     }
 
     #[test]
@@ -1980,7 +1974,7 @@ mod tests {
             io::ErrorKind::WouldBlock
         );
         let fixture = Fixture::new();
-        let path = fixture.file("saved.txt", b"old");
+        let path = fixture.file("saved.epub", b"old");
         let saves = Saves::default();
         let target = Target::new(path.clone(), &saves, &[]).unwrap();
         let (connection, task) = server(vec![
@@ -2024,13 +2018,8 @@ mod tests {
     #[test]
     fn selected_names_keep_real_format_extensions() {
         for (extension, filename) in [
-            ("docx", "book.zh.docx"),
             ("epub", "book.en-bi.epub"),
-            ("md", "book.en.md"),
-            ("pdf", "book.zh-bi.pdf"),
-            ("txt", "book.en.txt"),
-            ("html", "book.zh-bi.html"),
-            ("zip", "workspace-backup.zip"),
+            ("zip", "wenyi-diagnostics.zip"),
         ] {
             let plan = Plan {
                 filename: filename.into(),
@@ -2054,7 +2043,7 @@ mod tests {
     fn no_replace_publication_preserves_a_file_that_appears_after_validation() {
         let fixture = Fixture::new();
         let saves = Saves::default();
-        let path = fixture.0.join("new.txt");
+        let path = fixture.0.join("new.epub");
         let target = Target::new(path.clone(), &saves, &[]).unwrap();
         fixture.file("temporary", b"complete");
         std::fs::write(&path, b"arrived later").unwrap();
@@ -2064,7 +2053,7 @@ mod tests {
             std::fs::read(fixture.0.join("temporary")).unwrap(),
             b"complete"
         );
-        let new = fixture.0.join("other.txt");
+        let new = fixture.0.join("other.epub");
         let target = Target::new(new.clone(), &saves, &[]).unwrap();
         target.publish("temporary").unwrap();
         assert_eq!(std::fs::read(new).unwrap(), b"complete");
@@ -2126,7 +2115,7 @@ mod tests {
     #[test]
     fn changed_temporary_file_is_never_published() {
         let fixture = Fixture::new();
-        let path = fixture.file("saved.txt", b"old");
+        let path = fixture.file("saved.epub", b"old");
         let saves = Saves::default();
         let target = Target::new(path.clone(), &saves, &[]).unwrap();
         struct Tamper<'a> {
@@ -2172,9 +2161,9 @@ mod tests {
     #[test]
     fn retained_source_identity_does_not_reopen_a_replaced_path() {
         let fixture = Fixture::new();
-        let path = fixture.file("source.txt", b"source");
+        let path = fixture.file("source.epub", b"source");
         let file = File::open(&path).unwrap();
-        let moved = fixture.0.join("moved.txt");
+        let moved = fixture.0.join("moved.epub");
         std::fs::rename(&path, &moved).unwrap();
         std::fs::write(&path, b"replacement").unwrap();
         let saves = Saves::default();
@@ -2200,7 +2189,7 @@ mod tests {
         }
         for _ in 0..16 {
             let fixture = Fixture::new();
-            let path = fixture.file("destination.txt", b"old");
+            let path = fixture.file("destination.epub", b"old");
             let saves = Saves::default();
             // Both targets represent confirmation of exactly the same old file.
             let first = Target::new(path.clone(), &saves, &[]).unwrap();
@@ -2240,8 +2229,8 @@ mod tests {
     #[test]
     fn hardlink_aliases_remain_protected_after_replacement() {
         let fixture = Fixture::new();
-        let first = fixture.file("first.txt", b"source");
-        let second = fixture.0.join("second.txt");
+        let first = fixture.file("first.epub", b"source");
+        let second = fixture.0.join("second.epub");
         std::fs::hard_link(&first, &second).unwrap();
         let saves = Saves::default();
         for path in [&first, &second] {
@@ -2262,7 +2251,7 @@ mod tests {
         let fixture = Fixture::new();
         let saves = Saves::default();
         for i in 0..64 {
-            let path = fixture.file(&format!("source-{i}.txt"), b"source");
+            let path = fixture.file(&format!("source-{i}.epub"), b"source");
             saves
                 .protect_source(path.clone(), File::open(path).unwrap())
                 .unwrap();
@@ -2281,17 +2270,17 @@ mod tests {
     #[test]
     fn windows_case_variants_protect_replaced_source_aliases() {
         let fixture = Fixture::new();
-        let path = fixture.file("Source.TXT", b"source");
+        let path = fixture.file("Source.EPUB", b"source");
         let saves = Saves::default();
         saves
             .protect_source(path.clone(), File::open(&path).unwrap())
             .unwrap();
         std::fs::remove_file(&path).unwrap();
-        let replacement = fixture.file("source.txt", b"replacement");
+        let replacement = fixture.file("source.epub", b"replacement");
         assert!(Target::new(replacement, &saves, &[]).is_err());
         assert!(same_alias(
-            Path::new(r"\\?\C:\Folder\É.txt"),
-            Path::new(r"\\?\c:\FOLDER\é.TXT")
+            Path::new(r"\\?\C:\Folder\É.epub"),
+            Path::new(r"\\?\c:\FOLDER\é.EPUB")
         ));
     }
 

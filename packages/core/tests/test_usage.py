@@ -748,7 +748,7 @@ class TestUsageIncrementalPersistence(unittest.TestCase):
             resumed_client = FakeClient(handler=routing_handler)
             resumed = Orchestrator(config, client=resumed_client)
             self._record(resumed_client, "cheap", prompt=40, completion=10)
-            result = resumed.run_steps(source, {"translate", "assemble"}, out_format="txt")
+            result = resumed.run_steps(source, {"translate", "assemble"}, out_format="epub")
 
             self.assertNotIn("report", result)
             usage = result["store"].load_usage()
@@ -781,7 +781,7 @@ class TestUsageIncrementalPersistence(unittest.TestCase):
             store.save_manifest(
                 {
                     "title": "Book",
-                    "fmt": "txt",
+                    "fmt": "epub",
                     "source_sha256": "a" * 64,
                     "source_lang": "ja",
                     "target_lang": "zh",
@@ -882,7 +882,7 @@ class TestSourceIdentityAndExport(unittest.TestCase):
         for entry in ("run_assemble", "run_steps"):
             with self.subTest(entry=entry), tempfile.TemporaryDirectory() as directory:
                 source = os.path.join(directory, "novel.txt")
-                output = os.path.join(directory, "translated.txt")
+                output = os.path.join(directory, "translated.epub")
                 write_sample_txt(source)
                 config = self._config(directory)
                 store = Orchestrator(
@@ -896,12 +896,12 @@ class TestSourceIdentityAndExport(unittest.TestCase):
                     try:
                         orchestrator = Orchestrator(config, client=FakeClient())
                         if entry == "run_assemble":
-                            orchestrator.run_assemble(source, out_format="txt", out_path=output)
+                            orchestrator.run_assemble(source, out_format="epub", out_path=output)
                         else:
                             orchestrator.run_steps(
                                 source,
                                 {"assemble"},
-                                out_format="txt",
+                                out_format="epub",
                                 out_path=output,
                             )
                     except BaseException as error:  # pragma: no cover - asserted below
@@ -923,7 +923,7 @@ class TestSourceIdentityAndExport(unittest.TestCase):
     def test_standalone_assemble_waits_for_another_export_writer(self):
         with tempfile.TemporaryDirectory() as directory:
             source = os.path.join(directory, "novel.txt")
-            output = os.path.join(directory, "translated.txt")
+            output = os.path.join(directory, "translated.epub")
             write_sample_txt(source)
             config = self._config(directory)
             store = Orchestrator(
@@ -937,7 +937,7 @@ class TestSourceIdentityAndExport(unittest.TestCase):
                 try:
                     Orchestrator(config, client=FakeClient()).run_assemble(
                         source,
-                        out_format="txt",
+                        out_format="epub",
                         out_path=output,
                     )
                 except BaseException as error:  # pragma: no cover - asserted below
@@ -971,7 +971,7 @@ class TestSourceIdentityAndExport(unittest.TestCase):
             with pytest.raises(
                 ValueError, match="content does not match existing translation state"
             ):
-                Orchestrator(config, client=FakeClient()).run_assemble(source, out_format="txt")
+                Orchestrator(config, client=FakeClient()).run_assemble(source, out_format="epub")
 
             self.assertNotEqual(store.load_manifest()["source_sha256"], source_sha256(source))
 
@@ -1011,7 +1011,7 @@ class TestSourceIdentityAndExport(unittest.TestCase):
                     ValueError, match="content does not match existing translation state"
                 ),
             ):
-                resumed.run_assemble(source, out_format="txt")
+                resumed.run_assemble(source, out_format="epub")
 
     def test_existing_state_restores_detected_source_for_matching_target(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -1027,7 +1027,7 @@ class TestSourceIdentityAndExport(unittest.TestCase):
             resumed_config.target_lang = "zh"
             resumed = Orchestrator(resumed_config, client=FakeClient())
 
-            resumed.run_assemble(source, out_format="txt")
+            resumed.run_assemble(source, out_format="epub")
 
             self.assertEqual(resumed.config.source_lang, "ja")
             self.assertEqual(resumed.config.target_lang, "zh")
@@ -1064,7 +1064,7 @@ class TestRunStoreLock(unittest.TestCase):
                 title="Book",
                 source_lang="en",
                 target_lang="zh",
-                fmt="txt",
+                fmt="epub",
                 source_path=source_path,
                 chapters=[chapter],
             )

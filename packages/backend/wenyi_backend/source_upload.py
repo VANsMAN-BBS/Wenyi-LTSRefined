@@ -14,18 +14,7 @@ from . import paths
 from .context import current_context
 from .errors import SOURCE_TOO_LARGE, ApiError
 
-_FORMATS = {
-    "epub": "epub",
-    "fb2": "fb2",
-    "txt": "text",
-    "text": "text",
-    "md": "markdown",
-    "markdown": "markdown",
-    "html": "html",
-    "htm": "html",
-    "pdf": "pdf",
-    "docx": "docx",
-}
+_FORMATS = {"epub": "epub"}
 
 # Upload ceiling. Large enough for any realistic novel with artwork, small enough that
 # one bad upload cannot exhaust the DATA_DIR volume (audit C-2).
@@ -89,7 +78,7 @@ async def save_source(
     if isinstance(size, int) and not isinstance(size, bool) and size > MAX_SOURCE_BYTES:
         raise ApiError(SOURCE_TOO_LARGE, 413, "Source file exceeds the upload size limit")
     fmt_code = input_format(file, fmt)
-    suffix = {"markdown": "md", "text": "txt"}.get(fmt_code, fmt_code)
+    suffix = fmt_code
     root = Path(directory) if directory is not None else Path(paths.project_dir(pid))
     destination = root / f"source-{uuid4().hex}.{suffix}"
     destination.parent.mkdir(parents=True, exist_ok=True)

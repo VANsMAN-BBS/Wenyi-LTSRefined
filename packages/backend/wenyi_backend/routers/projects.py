@@ -13,6 +13,7 @@ from wenyi_core.formats.assemble.writer_common import output_formats
 from ..config_documents import project_document
 from ..context import current_context
 from ..global_settings import load_settings, registry_guard
+from ..project_service import require_project_catalog as require_project_row
 from ..schemas import (
     AssembleEnqueued,
     JobEnqueued,
@@ -26,6 +27,7 @@ from ..schemas import (
 from ..source_upload import input_format, save_source
 from ..source_view import book_preview
 from ..strategies import strategy_to_config
+from . import dependencies as _dependencies
 from .dependencies import (
     chapter_summaries,
     effective_config,
@@ -67,7 +69,7 @@ def list_projects() -> list[dict]:
 async def create_project(
     project: Annotated[Json[ProjectCreate], Form()], file: UploadFile = File(...)
 ) -> dict:
-    fmt = input_format(file)
+    input_format(file)
     if project.source_lang == project.target_lang:
         raise HTTPException(422, "Source and target languages are identical")
     pid = uuid4().hex[:16]
@@ -96,8 +98,6 @@ async def create_project(
             )
             config.set_prompt_genre(project.prompt_genre)
             config.pipeline.glossary_note_workers = 4 if project.glossary_notes else 0
-            if fmt == "pdf" and project.pdf_backend:
-                config.pipeline.pdf_backend = project.pdf_backend
             current_context().repository.create_project(
                 project.name,
                 project.source_lang,
@@ -215,13 +215,11 @@ async def start_translation(pid: str, body: StartTranslation | None = None) -> d
             repository = current_context().repository
             repository.set_project_strategy(pid, body.strategy, connection=conn)
             repository.set_project_config(pid, project_document(config), connection=conn)
-    require_project(pid)
     return await start_job(pid, "translation")
 
 
 @router.post("/{pid}/prepare", response_model=JobEnqueued)
 async def prepare_only(pid: str) -> dict:
-    require_project(pid)
     return await start_job(pid, "prepare")
 
 
@@ -248,7 +246,11 @@ def pause(pid: str) -> dict:
 
 @router.post("/{pid}/resume", response_model=JobEnqueued)
 async def resume(pid: str) -> dict:
-    project = require_project(pid)
+    project = (
+        require_project(pid)
+        if require_project is not _dependencies.require_project
+        else require_project_row(pid, current_context().repository)
+    )
     if project["status"] not in {"paused", "error", "uploaded"}:
         raise HTTPException(409, "Project has no interrupted task")
     previous = current_context().repository.latest_resumable_job(pid)
@@ -261,6 +263,8 @@ async def resume(pid: str) -> dict:
         # version continues as the book translation it was part of.
         kind = "translation"
         params.pop("chapter_index", None)
+    if previous.get("run_id") and kind in {"translation", "review"}:
+        params["_glossary_resume_task_id"] = str(previous["run_id"])
     return await start_job(pid, kind, params=params)
 
 

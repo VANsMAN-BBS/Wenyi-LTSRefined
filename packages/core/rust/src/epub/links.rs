@@ -23,11 +23,6 @@ pub(super) fn resolve(base: &str, href: &str) -> Link {
     resolve_in(base, href, false)
 }
 
-/// The HTML exporter historically preserves a leading slash in ZIP member lookups.
-pub(super) fn media_path(base: &str, href: &str) -> Link {
-    resolve_in(base, href, true)
-}
-
 fn resolve_in(base: &str, href: &str, preserve_root: bool) -> Link {
     let href = href.trim_start_matches(|c| c <= ' ');
     let cleaned;

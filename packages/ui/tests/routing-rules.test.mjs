@@ -18,7 +18,6 @@ function files(directory) {
 
 const frontendRoots = [
   uiSrc,
-  resolve(root, "apps/web/src"),
   resolve(root, "apps/desktop/frontend/src"),
 ];
 const sources = frontendRoots

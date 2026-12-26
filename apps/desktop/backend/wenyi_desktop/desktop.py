@@ -17,7 +17,6 @@ from .diagnostics import (
     EngineDiagnostics,
     Reporter,
     StartupFailure,
-    StartupFailureCode,
     deliver,
     write_protocol,
 )
@@ -175,7 +174,6 @@ async def serve(
         import uvicorn
 
         from .main import create_app
-        from .updates import UpgradeRecoveryRequired, finish_upgrade_startup, prune_backups
 
         app = create_app(
             workspace,
@@ -185,7 +183,6 @@ async def serve(
             install_root=install_root,
             isolate_workflows=True,
         )
-    retention = None
     try:
         # asyncio recognizes TCP sockets by their protocol before enabling
         # TCP_NODELAY on accepted connections. Protocol 0 skips that check.
@@ -217,14 +214,6 @@ async def serve(
                 while not server.started and not task.done():
                     await asyncio.sleep(0.01)
             if server.started and not server.should_exit:
-                try:
-                    # Serving is viable, but the host cannot submit writes before READY.
-                    if finish_upgrade_startup(workspace):
-                        retention = asyncio.create_task(asyncio.to_thread(prune_backups, workspace))
-                except UpgradeRecoveryRequired as error:
-                    server.should_exit = True
-                    await task
-                    raise StartupFailure(StartupFailureCode.UPGRADE_RECOVERY_REQUIRED) from error
                 ready = (
                     "WENYI_READY "
                     + json.dumps({"protocol": 1, "port": port, "pid": os.getpid()})
@@ -237,11 +226,7 @@ async def serve(
                 await task
     finally:
         with lifecycle.observe("shutdown"):
-            try:
-                if retention is not None:
-                    await retention
-            finally:
-                app.state.backend.repository.close()
+            app.state.backend.repository.close()
 
 
 def main() -> None:
@@ -261,36 +246,7 @@ def main() -> None:
     # the installation directory from its own executable: when it runs as a
     # sidecar that path is the bundled runtime, not the application.
     parser.add_argument("--install-root", type=Path, default=None)
-    parser.add_argument(
-        "--recover-upgrade",
-        metavar="SNAPSHOT",
-        nargs="?",
-        const="",
-        help="show the pending upgrade snapshot ID, or restore that exact snapshot",
-    )
     args = parser.parse_args()
-    if args.recover_upgrade is not None:
-        if args.data_dir is None or args.native_startup:
-            parser.error("--recover-upgrade requires an explicit --data-dir and an offline launch")
-        from importlib.metadata import PackageNotFoundError, version
-
-        from .updates import pending_upgrade, recover_upgrade
-
-        try:
-            engine_version = version("wenyi-desktop")
-        except PackageNotFoundError:
-            parser.error("The installed Wenyi engine version is unknown")
-        if not args.recover_upgrade:
-            outcome = pending_upgrade(args.data_dir, engine_version)
-            if outcome.status != "available":
-                parser.exit(1, f"{outcome.detail}\n")
-            print(outcome.backup)
-            return
-        outcome = recover_upgrade(args.data_dir, args.recover_upgrade, engine_version)
-        if outcome.status != "restored":
-            parser.exit(1, f"{outcome.detail}\n")
-        print("The Desktop snapshot was restored. The previous live files were preserved.")
-        return
     if not os.environ.get("WENYI_API_TOKEN"):
         parser.error("WENYI_API_TOKEN must be supplied by the desktop parent")
     protocol_stream = sys.stdout

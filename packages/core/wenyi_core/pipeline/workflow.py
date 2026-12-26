@@ -22,16 +22,7 @@ from wenyi_core.storage import Storage
 from .customization import BookCustomization
 from .orchestrator import Orchestrator
 
-_FORMATS = {
-    ".docx": "docx",
-    ".epub": "epub",
-    ".htm": "html",
-    ".html": "html",
-    ".markdown": "markdown",
-    ".md": "markdown",
-    ".pdf": "pdf",
-    ".txt": "txt",
-}
+_FORMATS = {".epub": "epub"}
 
 
 @dataclass(frozen=True)

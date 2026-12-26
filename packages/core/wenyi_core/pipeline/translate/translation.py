@@ -10,7 +10,6 @@ missing terms without retranslating or overwriting targets.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
@@ -26,8 +25,7 @@ from wenyi_core.storage.chapter_reading import ChapterSnapshotReader, read_chapt
 from wenyi_core.storage.optimistic import chapter_digest, save_chapter_if_unchanged
 from wenyi_core.text.tokens import render_recent_translations
 
-from ..annotate.docx_styles import DocxStyleService
-from .babeldoc_context import BabeldocContext
+from ..annotate.annotations import AnnotationService
 from .glossary_notes import GlossaryNotes
 from .lookahead import Lookahead
 from .precision import PrecisionBatchExecutor, PrecisionError
@@ -35,7 +33,6 @@ from .title_translation import TitleTranslationService
 from .translation_batch import BatchPlan, BatchResult, TranslationBatchExecutor, resume_batches
 
 if TYPE_CHECKING:
-    from ..annotate.annotations import AnnotationService
     from ..run.runtime import PipelineRuntime
 
 
@@ -57,7 +54,6 @@ class _ChapterRun:
     glossary: Storage | GlossaryStore
     chapter: Chapter
     segments: list[Segment]
-    policy: BabeldocContext | None
     lookahead: Lookahead
     style: str
     synopsis: str
@@ -96,7 +92,6 @@ class TranslationService:
     def __init__(self, runtime: PipelineRuntime, annotations: AnnotationService):
         self._runtime = runtime
         self._annotations = annotations
-        self._docx_styles = DocxStyleService(runtime)
         self._titles = TitleTranslationService(runtime.translator)
         self._batches = TranslationBatchExecutor(runtime.translator, runtime.polisher)
         self._precision = PrecisionBatchExecutor(
@@ -147,9 +142,16 @@ class TranslationService:
                     total=total,
                 )
                 self._runtime.usage.flush(store, scope="chapter")
-            # Translate chapter/TOC titles after the body; keep the original book title and use glossary names.
+            # Translate chapter/TOC titles after the body; keep the original book title and use
+            # pinned task glossary terms when present.
             if not store.pending_chapters():
-                self._titles.run(store, glossary, progress=progress, skipped=inputs.skipped)
+                self._titles.run(
+                    store,
+                    glossary,
+                    progress=progress,
+                    skipped=inputs.skipped,
+                    terms=self._runtime.task_glossary_terms(store),
+                )
                 self._annotations.repair_fallbacks(store, progress=progress)
         finally:
             self._runtime.usage.flush(store, scope="translate")
@@ -215,32 +217,10 @@ class TranslationService:
             )
 
     def _chapter_batches(self, chapter: Chapter) -> list[list[Segment]]:
-        """Apply source-specific boundaries without changing original text positions."""
-        segments = chapter.text_segments
-        policy = BabeldocContext.for_chapter(chapter)
-        groups = policy.groups(segments) if policy is not None else [segments]
-        return [
-            batch
-            for group in groups
-            for batch in resume_batches(group, self._runtime.config.segment.max_tokens_per_batch)
-        ]
-
-    @staticmethod
-    def _glossary_checkpoint_covers(checkpoints: set[str], start: int, count: int) -> bool:
-        """Reuse completed extraction when BabelDOC role boundaries split an older batch."""
-        ranges = []
-        for key in checkpoints:
-            match = re.fullmatch(r"(\d+):([1-9]\d*)", key)
-            if match is not None:
-                saved_start, saved_count = map(int, match.groups())
-                ranges.append((saved_start, saved_start + saved_count))
-        cursor = start
-        for saved_start, saved_end in sorted(ranges):
-            if saved_start <= cursor < saved_end:
-                cursor = saved_end
-                if cursor >= start + count:
-                    return True
-        return False
+        """Split chapter segments at configured token batch boundaries."""
+        return resume_batches(
+            chapter.text_segments, self._runtime.config.segment.max_tokens_per_batch
+        )
 
     def translate_chapter(
         self,
@@ -277,7 +257,6 @@ class TranslationService:
             glossary=glossary,
             chapter=chapter,
             segments=chapter.text_segments,
-            policy=BabeldocContext.for_chapter(chapter),
             lookahead=lookahead or Lookahead(store, annotation_context_registry),
             style=style,
             synopsis=book_synopsis,
@@ -289,6 +268,7 @@ class TranslationService:
                     ),
                     store,
                     translation_history,
+                    terms_provider=lambda: self._runtime.task_glossary_terms(store),
                 )
                 if self._runtime.config.pipeline.glossary_note_workers
                 else None
@@ -304,7 +284,7 @@ class TranslationService:
         # On resume, replace the preparation label before restoring terms or calling the model.
         run.report()
         run.extracted = store.completed_batch_glossary_keys(ci)
-        run.terms = glossary.all_terms()
+        run.terms = self._runtime.task_glossary_terms(store)
         start = 0
         for batch in self._chapter_batches(chapter):
             # Only None means not yet translated; a saved blank is finished work.
@@ -332,10 +312,7 @@ class TranslationService:
         store, ci = run.store, run.chapter.index
         self._align_batch_context(run, start, len(batch))
         key = store.batch_glossary_key(start, len(batch))
-        if key in run.extracted or (
-            run.policy is not None
-            and self._glossary_checkpoint_covers(run.extracted, start, len(batch))
-        ):
+        if key in run.extracted:
             summary = {"inserted": 0, "conflict": 0, "unchanged": 0, "updated": 0, "skipped": 1}
         else:
             summary = self.extract_batch_glossary(
@@ -407,28 +384,22 @@ class TranslationService:
     def _plan_batch(self, run: _ChapterRun, start: int, batch: list[Segment]) -> BatchPlan:
         """Freeze everything one batch may see: terms, context, summaries and references."""
         if run.terms_changed:
-            # Refresh lazily, in stable insertion order, only when another batch needs it.
-            run.terms = run.glossary.all_terms()
+            # A pinned task snapshot is immutable; the unpinned legacy path still
+            # observes newly extracted project terms between batches.
+            run.terms = self._runtime.task_glossary_terms(run.store)
             run.terms_changed = False
         end = start + len(batch)
-        body = run.policy is None or run.policy.body[start]
-        if not body:
-            following = ""
-        elif run.policy is None:
-            following = run.lookahead.following(run.chapter.index, end)
-        else:
-            following = self.babeldoc_following(run.store, run.chapter, end, run.policy)
         return BatchPlan.capture(
             run.chapter.index,
             start,
             batch,
             run.terms,
-            self.recent_context(run.store, run.chapter, start, run.policy) if body else "",
+            self.recent_context(run.store, run.chapter, start),
             run.style,
-            run.synopsis if body else "",
-            run.chapter.meta.get("source_digest", "") if body else "",
+            run.synopsis,
+            run.chapter.meta.get("source_digest", ""),
             run.references[start:end],
-            following,
+            run.lookahead.following(run.chapter.index, end),
             allow_empty_translations=run.allow_empty,
         )
 
@@ -504,9 +475,6 @@ class TranslationService:
         self._annotations.align_annotations_after_batch(
             chapter.index, chapter, start, count, run.store, segments=run.segments
         )
-        self._docx_styles.align_styles_after_batch(
-            chapter.index, chapter, start, count, run.store, segments=run.segments
-        )
         # Alignment methods update the same chapter object in memory; refresh the
         # baseline so the next translation write compares against the latest save.
         run.base_digest = chapter_digest(chapter)
@@ -567,6 +535,21 @@ class TranslationService:
         """
         src_text = "\n".join(s.source for s in batch)
         tgt_text = "\n".join(s.target or "" for s in batch)
+        record_terms = getattr(self._runtime, "record_task_glossary_terms", None)
+        inserted: list[Any] = []
+
+        def admit_term(term, chapter: int | None) -> str:
+            result = (
+                admission.admit(term, chapter)
+                if admission is not None
+                else glossary.upsert_term(term, chapter=chapter)
+            )
+            if result == "inserted" and record_terms is not None:
+                saved = glossary.get_term(term.source)
+                if saved is not None:
+                    inserted.append(saved)
+            return result
+
         summary = self._runtime.extractor.extract_and_store(
             glossary,
             src_text,
@@ -575,8 +558,10 @@ class TranslationService:
             history=translation_history.values(),
             before=(chapter, start_index),
             source_corpus=source_corpus,
-            admit=admission.admit if admission is not None else None,
+            admit=admit_term,
         )
+        if record_terms is not None:
+            record_terms(store, inserted)
         store.log_event(
             "batch_glossary_extracted",
             chapter=chapter,
@@ -586,73 +571,18 @@ class TranslationService:
         )
         return summary
 
-    def recent_context(
-        self,
-        store: Storage,
-        chapter: Chapter,
-        start: int,
-        policy: BabeldocContext | None,
-    ) -> str:
-        """Read the translated prefix backward, loading preceding chapters only as needed.
-
-        Formal chapters are the sole source of context on fresh and resumed runs. Chapter
-        boundaries do not stop history; BabelDOC still filters layout noise and stops at headings.
-        """
+    def recent_context(self, store: Storage, chapter: Chapter, start: int) -> str:
+        """Read the translated prefix backward, loading preceding chapters as needed."""
 
         def targets() -> Iterator[str | None]:
-            if policy is not None:
-                yield from reversed(policy.recent_targets(chapter.text_segments, start))
-                if start and policy.sections[start - 1] != 0:
-                    return
-            else:
-                yield from (segment.target for segment in reversed(chapter.text_segments[:start]))
+            yield from (segment.target for segment in reversed(chapter.text_segments[:start]))
             for previous in self._neighboring_chapters(store, chapter.index, following=False):
                 segments = previous.text_segments
-                previous_policy = BabeldocContext.for_chapter(previous)
-                if previous_policy is None:
-                    yield from (segment.target for segment in reversed(segments))
-                else:
-                    yield from reversed(previous_policy.recent_targets(segments, len(segments)))
-                    if previous_policy.sections and previous_policy.sections[-1] != 0:
-                        return
+                yield from (segment.target for segment in reversed(segments))
 
         return render_recent_translations(
             targets(), self._runtime.config.pipeline.rolling_context_tokens
         )
-
-    def babeldoc_following(
-        self,
-        store: Storage,
-        chapter: Chapter,
-        end: int,
-        policy: BabeldocContext,
-    ) -> str:
-        """Find the next prose of a BabelDOC PDF, whose chapters cut through running text.
-
-        Its chapters come from contents pages, so the reference crosses them; layout labels
-        and headings bound it instead. Other books use ``Lookahead``.
-        """
-        segments = chapter.text_segments
-        if end <= 0 or not policy.body[end - 1]:
-            return ""
-        reference = policy.next_source(segments, end)
-        if reference:
-            return reference
-        if policy.sections[-1] != policy.sections[end - 1]:
-            return ""
-        for following in self._neighboring_chapters(store, chapter.index, following=True):
-            segments = following.text_segments
-            following_policy = BabeldocContext.for_chapter(following)
-            if following_policy is None:
-                if segments:
-                    return segments[0].source
-            else:
-                reference = following_policy.next_source(segments, 0)
-                if reference:
-                    return reference
-                if any(following_policy.sections):
-                    return ""
-        return ""
 
     @staticmethod
     def _neighboring_chapters(

@@ -24,7 +24,7 @@ def _service(mono: bool = True, bilingual: bool = True) -> AssemblyService:
                 bilingual_preserve_source_style=False,
                 about_page=True,
             ),
-            pipeline=SimpleNamespace(babeldoc_timeout=30),
+            pipeline=SimpleNamespace(),
         )
     )
     return AssemblyService(runtime)  # type: ignore[arg-type]

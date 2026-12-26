@@ -14,7 +14,7 @@ from dataclasses import replace
 from typing import Any
 
 from wenyi_core import Unit
-from wenyi_core.formats.documents import paragraph_units
+from wenyi_core.formats.units import paragraph_units
 from wenyi_core.models import Segment
 from wenyi_core.storage import Storage
 from wenyi_core.storage.chapter_reading import read_chapters

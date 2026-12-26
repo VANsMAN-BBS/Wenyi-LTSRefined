@@ -95,7 +95,7 @@ export function registerShellTests({ apiOrigin }: { apiOrigin?: string } = {}) {
 
   test("project navigation follows the selected project while details load", async ({ page }) => {
     const book = { ...project, name: "Book project" };
-    const nextBook = { ...project, id: "book-next", name: "Next book", fmt: "docx" };
+    const nextBook = { ...project, id: "book-next", name: "Next book", fmt: "epub" };
     await fakeApi(
       page,
       { "/projects": [book, nextBook], [`/projects/${pid}`]: book, "/projects/book-next": nextBook },

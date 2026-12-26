@@ -256,12 +256,6 @@ test("provider save prevents dismissal until configuration and credentials compl
 test("saving a padded key normalizes the field and clears the pending state", async ({ page }) => {
   await page.addInitScript(() => Object.assign(window, {
     __WENYI_DESKTOP__: { apiBase: "http://127.0.0.1:4174/api", token: "fixture" },
-    __TAURI_INTERNALS__: {
-      invoke: async (command: string) => command === "desktop_update_status" ? {
-        currentVersion: "1.0.0", mode: "automatic", phase: "ready", version: "1.1.0",
-        notes: "", downloaded: 100, total: 100,
-      } : undefined,
-    },
   }));
   await fakeApi(page);
   const writes: unknown[] = [];
@@ -280,12 +274,9 @@ test("saving a padded key normalizes the field and clears the pending state", as
     stored = body.secret;
     return route.fulfill({ json: status });
   });
-  await page.goto("/settings/updates");
-  const key = page.getByLabel("API key", { exact: true });
-  const install = page.getByRole("button", { name: "Install and restart", exact: true });
-  await expect(install).toBeEnabled();
-  await page.getByRole("link", { name: "Models & connections", exact: true }).click();
+  await page.goto("/settings/providers");
   await editProvider(page);
+  const key = page.getByLabel("API key", { exact: true });
   await key.fill(" fake-padded-key ");
   await saveProvider(page);
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -293,8 +284,6 @@ test("saving a padded key normalizes the field and clears the pending state", as
   await expect(key).toHaveValue("fake-padded-key");
   await expect(page.getByRole("button", { name: "Test connection", exact: true })).toBeEnabled();
   await cancelProvider(page);
-  await page.getByRole("link", { name: "About", exact: true }).click();
-  await expect(install).toBeEnabled();
   expect(writes).toEqual([{ mode: "manual", secret: "fake-padded-key" }]);
 });
 

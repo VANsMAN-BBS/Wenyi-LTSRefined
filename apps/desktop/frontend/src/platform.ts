@@ -22,15 +22,6 @@ const loadProviderConnections = () => import("./ProviderConnections");
 const ProviderConnections = lazy(() =>
   loadProviderConnections().then((module) => ({ default: module.ProviderConnections })),
 );
-const DesktopUpdates = lazy(() =>
-  import("./DesktopUpdates").then((module) => ({ default: module.DesktopUpdates })),
-);
-const BabeldocPlugin = lazy(() =>
-  import("./BabeldocPlugin").then((module) => ({ default: module.BabeldocPlugin })),
-);
-const MinerUCredential = lazy(() =>
-  import("./MinerUCredential").then((module) => ({ default: module.MinerUCredential })),
-);
 // Warm the credential chunks at startup so the settings page never waits on them.
 for (const load of [loadDesktopCredential, loadProviderConnections])
   void load().catch(() => { /* The route retries when opened. */ });
@@ -68,16 +59,6 @@ export function desktopPlatform(queryClient: QueryClient): PlatformServices {
         ExportButton: DiagnosticExportButton,
         reportRenderFailure: () => reportDiagnostic("frontend_render_failed"),
         reportDiagnostic: () => reportDiagnostic("frontend_message_failed"),
-      },
-      externalCredentials: { MinerU: MinerUCredential },
-      updates: {
-        label: (locale) => translateDesktop(locale, "about.title"),
-        Section: DesktopUpdates,
-      },
-      plugins: {
-        label: (locale) => translateDesktop(locale, "babeldoc.title"),
-        Section: BabeldocPlugin,
-        license: "AGPL-3.0-only",
       },
       saveExport: saveNativeExport,
       library,

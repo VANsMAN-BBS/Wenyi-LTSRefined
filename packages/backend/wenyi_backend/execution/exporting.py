@@ -117,7 +117,7 @@ def render_export(
                     about_page=about_page,
                 )
                 persist_plan(storage, edition.policy)
-                edition.write(out_path, pdf_timeout=config.pipeline.babeldoc_timeout)
+                edition.write(out_path)
                 raise_if_cancelled()
             if source_sha256(source) != source_digest:
                 raise ValueError(

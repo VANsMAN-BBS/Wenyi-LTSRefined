@@ -6,7 +6,7 @@ export function useLiveTiming(value: Stats | undefined, running: boolean) {
   const foreground = useForeground();
   const live = value?.live;
   const key = live ? `${live.run_id}:${live.updated_at}` : "";
-  // Repeated polling of the same Redis snapshot must not restart the local clock.
+  // Repeated polling of the same cached snapshot must not restart the local clock.
   const anchor = useMemo(
     () => ({
       started: performance.now(),

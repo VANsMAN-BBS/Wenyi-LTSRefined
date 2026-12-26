@@ -14,12 +14,12 @@ from .live_statistics import StatisticsCache
 log = logging.getLogger(__name__)
 
 
-class RedisEmitter:
-    """Publish to ``project:{id}`` through Redis or the local progress hub."""
+class ProgressEmitter:
+    """Publish progress to ``project:{id}`` through the injected telemetry cache."""
 
-    def __init__(self, redis: StatisticsCache, project_id: str, run_id: str | None = None):
+    def __init__(self, cache: StatisticsCache, project_id: str, run_id: str | None = None):
         self.run_id = run_id
-        self._redis = redis
+        self._cache = cache
         self._project_id = project_id
         self.channel = f"project:{project_id}"
         self._started = time.monotonic()
@@ -38,10 +38,10 @@ class RedisEmitter:
         }
         try:
             encoded = json.dumps(payload, ensure_ascii=False)
-            self._redis.set(f"{self.channel}:progress", encoded, ex=604800)
-            self._redis.publish(self.channel, encoded)
+            self._cache.set(f"{self.channel}:progress", encoded, ex=604800)
+            self._cache.publish(self.channel, encoded)
         except Exception as exc:
-            # Redis failures must not interrupt translation; persisted events remain available.
+            # Telemetry failures must not interrupt translation; persisted events remain available.
             log.warning(
                 "Failed to publish progress for project %s: %s",
                 self._project_id,
@@ -51,15 +51,15 @@ class RedisEmitter:
             return None
 
 
-def redis_progress_fn(
-    redis: StatisticsCache, project_id: str, *, kind: str = "progress", run_id: str | None = None
+def progress_fn(
+    cache: StatisticsCache, project_id: str, *, kind: str = "progress", run_id: str | None = None
 ) -> StructuredProgressFn:
     """Build a core progress callback for the configured telemetry transport."""
-    return make_progress_fn(RedisEmitter(redis, project_id, run_id), project_id, kind=kind)
+    return make_progress_fn(ProgressEmitter(cache, project_id, run_id), project_id, kind=kind)
 
 
 def publish_error(
-    redis: StatisticsCache,
+    cache: StatisticsCache,
     project_id: str,
     *,
     code: str,
@@ -80,6 +80,6 @@ def publish_error(
         "message": message,
     }
     try:
-        redis.publish(f"project:{project_id}", json.dumps(payload, ensure_ascii=False))
+        cache.publish(f"project:{project_id}", json.dumps(payload, ensure_ascii=False))
     except Exception as exc:
         log.warning("Failed to publish error for project %s: %s", project_id, exc, exc_info=False)

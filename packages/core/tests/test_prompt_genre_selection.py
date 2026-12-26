@@ -121,8 +121,8 @@ def test_academic_resources_are_frozen_before_later_resource_edits(monkeypatch):
 
 
 def test_export_identity_does_not_depend_on_prompt_genre():
-    literary = config("literary").language_policy("export", format="docx")
-    academic = config("academic").language_policy("export", format="docx")
+    literary = config("literary").language_policy("export", format="epub")
+    academic = config("academic").language_policy("export", format="epub")
     assert academic.fingerprint == literary.fingerprint
     assert academic.export == literary.export
 

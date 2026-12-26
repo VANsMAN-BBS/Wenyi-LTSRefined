@@ -17,7 +17,6 @@ PROJECT = "0123456789abcdef"
         ("catalog", "catalog.sqlite3"),
         ("projects", "projects"),
         ("runtime_root", "runtime"),
-        ("plugins", "runtime/plugins/babeldoc"),
         ("diagnostics", "logs"),
         ("locks", "locks"),
         ("instance_lock", "locks/.desktop.lock"),
@@ -29,14 +28,6 @@ def test_every_path_comes_from_the_explicit_root(tmp_path, resolver, relative):
     root = tmp_path / "data"
     assert getattr(paths, resolver)(root) == root / relative
     assert not root.exists()
-
-
-def test_runtime_never_searches_the_old_plugin_location(tmp_path, monkeypatch):
-    legacy = tmp_path / "plugins" / "babeldoc"
-    legacy.mkdir(parents=True)
-    (legacy / "plugin.json").write_text("{}")
-    monkeypatch.setenv("WENYI_RUNTIME_DIR", str(legacy))
-    assert paths.plugins(tmp_path) == tmp_path / "runtime" / "plugins" / "babeldoc"
 
 
 def test_workspace_lock_matches_the_path_resolver(tmp_path):
@@ -71,5 +62,5 @@ def test_marker_format_is_explicit_and_does_not_adopt_old_versions(tmp_path):
 def test_shared_native_names_match_the_engine():
     native = (DESKTOP / "src/paths.rs").read_text()
     # Catalog and project paths belong exclusively to the Python backend.
-    for relative in ("logs", "locks", "runtime", "backups"):
+    for relative in ("logs", "locks", "runtime"):
         assert f'"{relative}"' in native

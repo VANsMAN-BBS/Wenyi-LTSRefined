@@ -116,20 +116,17 @@ def test_concurrent_native_parse_and_exports_are_deterministic(tmp_path):
         chapters_dir = Path(store.run_dir) / "chapters"
         before = {p.name: p.read_bytes() for p in chapters_dir.glob("*.json")}
         for bilingual in (False, True):
-            for fmt in ("epub", "html"):
 
-                def export(number):
-                    # Each export opens an independent connection to the same saved state.
-                    with closing(FileStorage(store.run_dir)) as reader:
-                        output = tmp_path / f"{fmt}-{bilingual}-{number}.{fmt}"
-                        assemble(
-                            reader, str(path), str(output), out_format=fmt, bilingual=bilingual
-                        )
-                        return _archive_members(output) if fmt == "epub" else output.read_bytes()
+            def export(number, bilingual=bilingual):
+                # Each export opens an independent connection to the same saved state.
+                with closing(FileStorage(store.run_dir)) as reader:
+                    output = tmp_path / f"epub-{bilingual}-{number}.epub"
+                    assemble(reader, str(path), str(output), out_format="epub", bilingual=bilingual)
+                    return _archive_members(output)
 
-                with ThreadPoolExecutor(max_workers=2) as pool:
-                    left, right = pool.map(export, range(2))
-                assert left == right
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                left, right = pool.map(export, range(2))
+            assert left == right
         assert before == {p.name: p.read_bytes() for p in chapters_dir.glob("*.json")}
     assert path.read_bytes() == original
 
@@ -187,8 +184,7 @@ def test_fused_presentation_is_identical_to_final_writer_rewrite(tmp_path):
         )
 
 
-@pytest.mark.parametrize("entry", ["cli", "desktop"])
-def test_frozen_entries_dispatch_workers_before_application_imports(monkeypatch, entry):
+def test_frozen_entries_dispatch_workers_before_application_imports(monkeypatch):
     class WorkerDispatched(Exception):
         pass
 
@@ -198,19 +194,18 @@ def test_frozen_entries_dispatch_workers_before_application_imports(monkeypatch,
     monkeypatch.setattr(multiprocessing, "freeze_support", dispatch)
     root = Path(__file__).resolve().parents[3]
     with pytest.raises(WorkerDispatched):
-        runpy.run_path(str(root / f"scripts/dev/{entry}_entry.py"), run_name="__main__")
+        runpy.run_path(str(root / "scripts/dev/desktop_entry.py"), run_name="__main__")
 
 
-@pytest.mark.parametrize("entry", ["cli", "desktop"])
-def test_frozen_entries_start_application_once_after_dispatch(monkeypatch, entry):
+def test_frozen_entries_start_application_once_after_dispatch(monkeypatch):
     order = []
     monkeypatch.setattr(multiprocessing, "freeze_support", lambda: order.append("freeze"))
-    module_name = "wenyi_cli.main" if entry == "cli" else "wenyi_desktop.__main__"
+    module_name = "wenyi_desktop.__main__"
     module = types.ModuleType(module_name)
     monkeypatch.setattr(
         module, "main", Mock(side_effect=lambda: order.append("app")), raising=False
     )
     monkeypatch.setitem(sys.modules, module_name, module)
     root = Path(__file__).resolve().parents[3]
-    runpy.run_path(str(root / f"scripts/dev/{entry}_entry.py"), run_name="__main__")
+    runpy.run_path(str(root / "scripts/dev/desktop_entry.py"), run_name="__main__")
     assert order == ["freeze", "app"]

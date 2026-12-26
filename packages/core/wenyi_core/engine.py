@@ -6,7 +6,7 @@ from collections.abc import Callable, Iterable, Mapping, MutableMapping, Sequenc
 from dataclasses import dataclass, replace
 from functools import partial
 from os import PathLike, fspath
-from typing import TYPE_CHECKING, Any, TypeVar, cast
+from typing import Any, TypeVar, cast
 
 from .concurrency import parallel
 from .config import READING_TEMPLATES, Config
@@ -29,9 +29,6 @@ from .steps.translator import Translator
 from .text.richtext import RichText
 from .text.sampling import sample_text
 from .text.units import Unit, chapter_texts, unit_list
-
-if TYPE_CHECKING:
-    from .formats.pdf_bridge.settings import PdfBridge
 
 StepT = TypeVar("StepT", bound=ModelStep)
 _STYLE_SAMPLE_TOKENS = 6000
@@ -149,15 +146,13 @@ class Engine:
         *,
         select: Callable[[Unit], bool] | None = None,
         steps: Sequence[str] | None = None,
-        pdf: PdfBridge | None = None,
     ) -> Project:
         """Open the project file at ``path``, or create it, for this engine's languages.
 
         ``content`` is a document that ``read`` understands, or units of your own. Pass it on
         every run; without it, the file is opened as it is. ``select`` answers for each paragraph
         of a document whether to translate it, and everything else keeps its source text.
-        ``steps`` is explained in Project. With ``pdf``, a bridge reads a PDF and keeps its pages,
-        so that the project can be written as PDF.
+        ``steps`` is explained in Project. Documents are EPUB files.
         """
         writer = None
         units: list[Unit] | None = None
@@ -165,16 +160,12 @@ class Engine:
             from .formats.documents import read, write
 
             document = fspath(content)
-            # What a service made of a PDF belongs to the project, so that it is done only once.
-            cache = f"{fspath(path)}.files" if document.lower().endswith(".pdf") else None
-            units = read(document, cache=cache, pdf=pdf)
+            units = read(document)
             writer = partial(
                 write,
                 original=document,
                 source=self.source,
                 target=self.target,
-                cache=cache,
-                pdf=pdf,
             )
             if select is not None:
                 units = [unit for unit in units if unit.group == "titles" or select(unit)]

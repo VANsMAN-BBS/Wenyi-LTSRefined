@@ -445,8 +445,8 @@ class RunStore(FileArtifacts):
 
     def begin_initialization(self, source_hash: str) -> None:
         """Clear incomplete derived state and record the current source identity.
-        Preserve expensive, hash-isolated PDF conversion caches under source/, plus failed
-        events and cumulative usage for the same verified source. Recover its pending usage
+        Preserve failed events and cumulative usage for the same verified source; recover
+        its pending usage
         commit under the caller's run lock before rebuilding derived state.
         Rebuild mutable chapters, glossary and analysis
         so data left before a failed manifest commit cannot contaminate a new task.

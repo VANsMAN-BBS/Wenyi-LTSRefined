@@ -26,7 +26,6 @@ from typing import (
 
 from fastapi import WebSocket
 from wenyi_core.config import Config
-from wenyi_core.formats.pdf_bridge.connection import BridgeResolver
 from wenyi_core.llm.base import LLMClient
 from wenyi_core.models.document import Chapter
 from wenyi_core.storage.chapter_reading import ChapterDigestRow
@@ -162,10 +161,8 @@ class BackendContext:
     new_project_dir: Callable[[str, str, str | None], Path] | None = None
     # None retains DATA_DIR-relative Web originals. Desktop keeps movable project-local names.
     source_paths: SourcePaths | None = None
-    mineru_token_resolver: Callable[[], str | None] | None = None
     # A draft without a saved ID may use its environment, never another connection's key.
     connection_credential: Callable[[str | None, Any], str | None] | None = None
-    babeldoc_connection: BridgeResolver | None = None
     # In-process adapters (including injected test services) keep the synchronous dispatcher.
     run_workflow_sync: WorkflowDispatcher = asyncio.to_thread
     # The host entry points supervise owned writer processes for durable workflows.
@@ -175,6 +172,11 @@ class BackendContext:
     # Auth policy: with api_token set, bearer checks stay on unless the host
     # explicitly opted out. Default True keeps deployments fail-closed.
     require_token: bool = True
+    # Optional per-HTTP-request lifecycle scope. A host that owns local storage
+    # connections can share and close them together after the response completes.
+    storage_scope: Callable[[], ContextManager[None]] | None = None
+    # Optional independent glossary catalog factory; the Desktop host supplies it.
+    glossary_catalog: Callable[[], Any] | None = None
 
 
 _context: ContextVar[BackendContext] = ContextVar("wenyi_backend_context")
@@ -203,4 +205,9 @@ class ContextMiddleware:
 
     async def __call__(self, scope: dict, receive: Any, send: Any) -> None:
         with use_context(self.context):
-            await self.app(scope, receive, send)
+            request_scope = self.context.storage_scope
+            if request_scope is not None and scope.get("type") == "http":
+                with request_scope():
+                    await self.app(scope, receive, send)
+            else:
+                await self.app(scope, receive, send)

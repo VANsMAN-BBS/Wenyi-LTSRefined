@@ -8,7 +8,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 // Match Vite's default warning threshold, measured in uncompressed decimal kB.
 const chunkSizeLimit = 500_000;
 
-for (const app of ["apps/web", "apps/desktop/frontend"]) {
+for (const app of ["apps/desktop/frontend"]) {
   test(`${app} production JavaScript chunks stay within 500 kB`, () => {
     const assets = resolve(root, app, "dist/assets");
     const chunks = readdirSync(assets).filter((file) => file.endsWith(".js"));

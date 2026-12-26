@@ -1,0 +1,116 @@
+name: Windows x64 desktop
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v6
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "26.13.0"
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install dependencies
+        shell: pwsh
+        run: |
+          uv sync --locked --all-packages --group dev
+          pnpm install --frozen-lockfile
+      - name: Repository hygiene
+        shell: pwsh
+        run: uv run --no-sync python scripts/check_repository_hygiene.py
+      - name: Python lint and format
+        shell: pwsh
+        run: |
+          uv run --no-sync ruff check packages/core packages/backend apps/desktop/backend scripts
+          uv run --no-sync ruff format --check packages/core packages/backend apps/desktop/backend scripts
+      - name: Python tests
+        shell: pwsh
+        run: uv run --no-sync pytest -q -n auto
+      - name: Frontend checks
+        shell: pwsh
+        run: |
+          pnpm -C apps/desktop/frontend typecheck
+          pnpm -C apps/desktop/frontend build
+          pnpm -C apps/desktop/frontend typecheck:tests
+          pnpm test:frontend-boundaries
+      - name: Frontend browser tests
+        shell: pwsh
+        run: |
+          pnpm -C apps/desktop/frontend exec playwright install chromium
+          pnpm -C apps/desktop/frontend test:e2e
+      - name: Rust checks and tests
+        shell: pwsh
+        run: |
+          cargo check --locked --manifest-path apps/desktop/Cargo.toml
+          cargo test --locked --manifest-path apps/desktop/Cargo.toml
+
+  package:
+    needs: verify
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v6
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "26.13.0"
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install frontend dependencies
+        shell: pwsh
+        run: pnpm install --frozen-lockfile
+      - name: Build Windows x64 installer
+        shell: pwsh
+        run: pnpm desktop:build --bundles nsis
+      - name: Inspect executable and package metadata
+        shell: pwsh
+        run: uv run --no-project python scripts/dev/desktop_pe.py target/release/wenyi-desktop.exe
+      - name: Collect installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release-assets | Out-Null
+          $setup = Get-ChildItem target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+          Copy-Item $setup.FullName release-assets/
+          Get-FileHash release-assets/$($setup.Name) -Algorithm SHA256 | ForEach-Object {
+            "$($_.Hash.ToLower())  $($setup.Name)"
+          } | Set-Content release-assets/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wenyi-desktop-windows-x64
+          path: release-assets/*.exe
+      - name: Publish tagged release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $assets = @(Get-ChildItem release-assets/*.exe | ForEach-Object FullName)
+          $checksum = gh release view $tag --json isDraft --jq .isDraft 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag @assets release-assets/SHA256SUMS.txt --title "Wenyi Desktop $tag" --generate-notes
+          } else {
+            gh release upload $tag @assets release-assets/SHA256SUMS.txt --clobber
+          }

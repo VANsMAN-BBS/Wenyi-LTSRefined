@@ -14,7 +14,6 @@ from pydantic import BaseModel, Field
 # Segment kinds.
 KIND_TEXT = "text"
 KIND_HEADING = "heading"
-MINERU_EPUB_DIGEST = "mineru_epub_sha256"
 # The EPUB reader records this as ``meta["epub_objects"]`` once paragraphs carry their
 # protected objects (formulas, images, ruby); state without it predates Wenyi 1.5.6.
 OBJECT_SCHEMA_VERSION = 1
@@ -23,27 +22,8 @@ SKIP_META_KEY = "skip_translation"
 
 
 def uses_epub_template(fmt: object, meta: object) -> bool:
-    """The uploaded format and the backfill template need not be the same."""
-    return fmt == "epub" or (fmt == "pdf" and isinstance(meta, dict) and MINERU_EPUB_DIGEST in meta)
-
-
-def supports_pdf_export(manifest: dict) -> bool:
-    """Only persisted BabelDOC state can be filled back into the original PDF layout."""
-    raw_meta = manifest.get("meta")
-    meta = raw_meta if isinstance(raw_meta, dict) else {}
-    return meta.get("pdf_export") == "babeldoc" or bool(meta.get("babeldoc"))
-
-
-def validate_pdf_source_format(manifest: dict) -> None:
-    """Require re-import for projects whose only template was a MinerU HTML export."""
-    if (
-        manifest.get("fmt") == "pdf"
-        and not uses_epub_template("pdf", manifest.get("meta"))
-        and not supports_pdf_export(manifest)
-    ):
-        raise ValueError(
-            "This MinerU project uses the retired HTML format. Re-import the PDF as a new project."
-        )
+    """Whether persisted chapters carry an EPUB template."""
+    return fmt == "epub"
 
 
 class Segment(BaseModel):
@@ -69,7 +49,7 @@ class Chapter(BaseModel):
     title: str = ""
     segments: list[Segment] = Field(default_factory=list)
     href: str | None = None  # Physical resource where the chapter begins.
-    template: str | None = None  # HTML/PDF backfill template with placeholders.
+    template: str | None = None  # EPUB backfill template with placeholders.
     meta: dict[str, Any] = Field(default_factory=dict)
 
     @property

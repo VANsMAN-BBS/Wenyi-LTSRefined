@@ -26,6 +26,45 @@ from .dependencies import project_write, read_storage_for, require_project, star
 router = APIRouter(prefix="/projects/{pid}/review", tags=["review"])
 
 
+_RESULT_OMITTED_FIELDS = frozenset({"issues", "changes", "autofix"})
+_SUMMARY_FIELDS = ("id", "review_id", "status", "created_at", "summary")
+
+
+def _run_summary(run: dict) -> dict:
+    """Return only the fields a history list needs to filter and select a run."""
+    return {field: run.get(field) for field in _SUMMARY_FIELDS}
+
+
+def _run_detail(run: dict) -> dict:
+    """Keep full presentation items once and drop duplicated raw result blobs."""
+    result = run.get("result")
+    result_summary = (
+        {key: value for key, value in result.items() if key not in _RESULT_OMITTED_FIELDS}
+        if isinstance(result, dict)
+        else {}
+    )
+    autofix = run.get("autofix")
+    autofix_summary = (
+        {
+            key: value
+            for key, value in autofix.items()
+            if key not in {"index", "records", "locations"}
+        }
+        if isinstance(autofix, dict)
+        else {}
+    )
+    return {
+        "id": run.get("id", ""),
+        "review_id": run.get("review_id", ""),
+        "status": run.get("status", "running"),
+        "created_at": run.get("created_at"),
+        "summary": run.get("summary") or {},
+        "autofix": autofix_summary,
+        "result": result_summary,
+        "items": run.get("items") or [],
+    }
+
+
 def _review_run(storage, rid: str) -> dict:
     if not re.fullmatch(r"review-[A-Za-z0-9_-]+", rid):
         raise HTTPException(404, "review run not found")
@@ -107,17 +146,24 @@ def list_runs(pid: str) -> list[dict]:
         }
         runs = [_review_run(storage, rid) for rid in sorted(ids, reverse=True)]
     _reconcile_running(pid, runs)
-    return runs
+    return [_run_summary(run) for run in runs]
 
 
 @router.get("/runs/{rid}", response_model=ReviewRun)
 def get_run(pid: str, rid: str) -> dict:
     require_project(pid)
-    with closing(storage_for(pid)) as storage, storage.state_lock():
-        run = _review_run(storage, rid)
-        run["items"] = review_items(storage, rid, run["result"], run["autofix"])
+    with closing(storage_for(pid)) as storage:
+        snapshot = getattr(storage, "read_snapshot", None)
+        if callable(snapshot):
+            with snapshot():
+                run = _review_run(storage, rid)
+                run["items"] = review_items(storage, rid, run["result"], run["autofix"])
+        else:
+            with storage.state_lock():
+                run = _review_run(storage, rid)
+                run["items"] = review_items(storage, rid, run["result"], run["autofix"])
     _reconcile_running(pid, [run])
-    return run
+    return _run_detail(run)
 
 
 @router.get("/{ci}", response_model=ChapterSegments)

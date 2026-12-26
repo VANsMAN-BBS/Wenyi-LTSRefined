@@ -278,7 +278,7 @@ def test_note_mode_requires_an_opted_in_runner_and_has_its_own_translation_route
     assert "glossary.note" not in configured_operations(config(), "prepare")
     with pytest.raises(ValueError, match="opted-in workflow runner"):
         Orchestrator(config(), client=FakeClient()).prepare(str(tmp_path / "absent"))
-    with pytest.raises(ValueError, match="has been removed"):
+    with pytest.raises(ValueError, match="terminology_context"):
         Config.from_dict({"pipeline": {"terminology_context": True, "glossary_note_workers": 1}})
     for workers in [-1, 17]:
         with pytest.raises(ValueError):

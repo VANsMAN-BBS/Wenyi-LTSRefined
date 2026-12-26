@@ -1,23 +1,21 @@
 [project]
 name = "wenyi"
 dynamic = ["version"]
-description = "Wenyi workspace for multilingual long-form translation."
+description = "Windows x64 desktop workspace for EPUB translation."
 license = "GPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
-dependencies = ["wenyi-cli"]
+dependencies = []
 
 [tool.uv]
 package = false
 
 [tool.uv.workspace]
-members = ["packages/core", "packages/cli", "packages/backend", "apps/api", "apps/desktop/backend"]
+members = ["packages/core", "packages/backend", "apps/desktop/backend"]
 
 [tool.uv.sources]
 wenyi-core = { workspace = true }
-wenyi-cli = { workspace = true }
 wenyi-backend = { workspace = true }
-wenyi-api = { workspace = true }
 wenyi-desktop = { workspace = true }
 
 # Resolve dynamic workspace metadata without installing a root package.
@@ -38,13 +36,10 @@ only-include = ["pyproject.toml", "LICENSE"]
 dev = [
     "hatch-vcs>=0.5", # Exercise the same tag-derived versioning used by package builds.
     "httpx2>=2.13", # Starlette's TestClient HTTP transport.
-    "pre-commit>=3.7",
-    "python-docx>=1.2.0", # Independent DOCX fixtures and output checks.
     "ruff==0.17.6", # Single ruff version source; CI, dev and pre-commit all run this pin.
     "pytest>=8",
     "pytest-rerunfailures>=14",
     "pytest-xdist>=3",
-    "tomli>=2", # Read package manifests in the Python 3.10+ release tests.
     "pyright==1.1.414",
 ]
 
@@ -57,28 +52,15 @@ select = ["E", "F", "W", "I"]
 ignore = ["E501"]
 
 [tool.pytest.ini_options]
-# Only packages/core/tests is a package; the other roots must stay plain
-# directories. pytest names a module after the path below its first directory
-# without an __init__.py, so a second package root would claim the module name
-# tests.* the core root already owns and collection would abort. See
-# packages/core/tests/test_test_layout.py.
-testpaths = ["packages/core/tests", "packages/cli/tests", "packages/backend/tests", "apps/api/tests", "apps/desktop/backend/tests"]
-# Both source roots stay on PYTHONPATH. The CLI entry is not only for the CLI
-# tests: several domain tests drive core behaviour through `wenyi` and import
-# `wenyi_cli` as their entry point, so removing it would break them from a
-# source checkout even though an installed environment would resolve it.
-pythonpath = ["packages/core", "packages/cli"]
-# A relative --basetemp keeps pytest's scratch tree inside the repository and in
-# one known place. Without it, tempfile falls back to the working directory when
-# the system temp root is unusable, leaving pytest-of-* beside the sources, where
-# tests that scan the repository root collect a different set per worker.
-# --dist loadgroup honors xdist_group marks in every pytest run, matching CI: tests
-# that share one resource (a book/slug workspace, the desktop runtime, subprocess
-# shutdown cases) stay on one worker. Unmarked tests keep per-test distribution, so
-# -n auto parallelism is unchanged.
+testpaths = [
+    "packages/core/tests",
+    "packages/backend/tests",
+    "apps/desktop/backend/tests",
+]
+# Keep the source roots importable when pytest collects from a checkout.
+pythonpath = ["packages/core", "packages/backend", "apps/desktop/backend"]
 addopts = "--strict-markers --basetemp=.pytest-tmp --dist loadgroup"
 markers = [
-    "integration: requires isolated PostgreSQL/Redis or opt-in Docker test services",
     "packaging: builds distributions or inspects bundled resources; release workflows run it",
 ]
 filterwarnings = [

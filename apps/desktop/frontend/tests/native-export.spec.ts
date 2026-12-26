@@ -20,67 +20,13 @@ test("a parsed project can save a book without translation preparation", async (
   await expect(page.getByText("Saved to /fixture/source.epub", { exact: true })).toBeVisible();
 });
 
-for (const [babeldoc, order] of [
-  [false, "target_first"],
-  [true, "target_first"],
-  [true, "source_first"],
-] as const) {
-  test(`native PDF export is ${babeldoc ? "available for BabelDOC" : "hidden for MinerU"} (${order})`, async ({ page }) => {
-    await page.addInitScript(() => {
-      window.__WENYI_DESKTOP__ = { apiBase: "http://127.0.0.1:19481", token: "fixture-token" };
-      window.__TAURI_INTERNALS__ = {
-        invoke: (_command, args) => {
-          Object.assign(window, { savedOptions: args.options });
-          return Promise.resolve({ path: "/fixture/book.pdf" } as never);
-        },
-      };
-    });
-    await fakeApi(page, {
-      [`/projects/${pid}`]: {
-        ...project,
-        fmt: "pdf",
-        output_formats: [...project.output_formats, ...(babeldoc ? ["pdf"] : [])],
-      },
-      [`/projects/${pid}/config`]: {
-        ...configuration,
-        effective: {
-          ...configuration.effective,
-          output: { bilingual_order: order, bilingual_preserve_source_style: true },
-        },
-      },
-    }, origin);
-    await page.goto(`/projects/${pid}/export`);
-    await expect(page.getByRole("button", { name: "EPUB", exact: true })).toBeVisible();
-    const pdf = page.getByRole("button", { name: "PDF", exact: true });
-    if (!babeldoc) {
-      await expect(pdf).toHaveCount(0);
-      return;
-    }
-    await pdf.click();
-    await page.getByRole("radio", { name: "Bilingual", exact: true }).check();
-    await expect(page.getByText(/Each PDF page pairs the original and translated pages side by side/)).toBeVisible();
-    await expect(page.getByLabel("PDF export engine")).toHaveCount(0);
-    await expect(page.getByLabel("Bilingual order")).toHaveCount(0);
-    await page.getByRole("button", { name: "Generate export", exact: true }).click();
-    await expect(page.getByText("Saved to /fixture/book.pdf", { exact: true })).toBeVisible();
-    const options = await page.evaluate(() =>
-      (window as unknown as { savedOptions: Record<string, unknown> }).savedOptions,
-    );
-    expect(options.format).toBe("pdf");
-    expect(options.bilingual).toBe(true);
-    expect(options.order).toBe(order);
-    expect(options.preserve_source_style).toBe(false);
-    expect(options).not.toHaveProperty("pdf_engine");
-  });
-}
-
-test("HTML native save preserves the options and reports the HTML path", async ({ page }) => {
+test("EPUB native save preserves the options and reports the EPUB path", async ({ page }) => {
   await page.addInitScript(() => {
     window.__WENYI_DESKTOP__ = { apiBase: "http://127.0.0.1:19481", token: "fixture-token" };
     window.__TAURI_INTERNALS__ = {
       invoke: (_command, args) => {
         Object.assign(window, { savedOptions: args.options });
-        return Promise.resolve({ path: "/fixture/book.html" } as never);
+        return Promise.resolve({ path: "/fixture/book.epub" } as never);
       },
     };
   });
@@ -105,14 +51,14 @@ test("HTML native save preserves the options and reports the HTML path", async (
     about_page: false, bilingual_order: "source_first", bilingual_preserve_source_style: true,
   });
   await page.goto(`/projects/${pid}/export`);
-  await page.getByRole("button", { name: "HTML", exact: true }).click();
+  await page.getByRole("button", { name: "EPUB", exact: true }).click();
   await page.getByRole("radio", { name: "Bilingual", exact: true }).check();
   await page.getByRole("button", { name: "Generate export", exact: true }).click();
-  await expect(page.getByText("Saved to /fixture/book.html", { exact: true })).toBeVisible();
+  await expect(page.getByText("Saved to /fixture/book.epub", { exact: true })).toBeVisible();
   expect(await page.evaluate(() =>
     (window as unknown as { savedOptions: Record<string, unknown> }).savedOptions,
   )).toEqual({
-    format: "html", bilingual: true,
+    format: "epub", bilingual: true,
     about_page: false, order: "source_first", preserve_source_style: true,
   });
   expect(browserJobs).toBe(0);
@@ -132,7 +78,7 @@ test("Desktop cancellation creates no browser job; history uses native Save as",
   });
   await fakeApi(page, {
     [`/projects/${pid}/exports`]: [
-      { id: 7, format: "docx", status: "done", size: 123, options: {}, created_at: null },
+      { id: 7, format: "epub", status: "done", size: 123, options: {}, created_at: null },
     ],
   }, origin);
   let jobs = 0;
@@ -171,9 +117,9 @@ test("Desktop saving completes and reports its path after leaving the export pag
   await page.getByRole("link", { name: "Translation overview", exact: true }).click();
   await page.evaluate(() => {
     (window as unknown as { finishSave: (value: unknown) => void })
-      .finishSave({ path: "/fixture/destination/book.zh.docx" });
+      .finishSave({ path: "/fixture/destination/book.zh.epub" });
   });
-  await expect(page.getByText("Saved to /fixture/destination/book.zh.docx")).toBeVisible();
+  await expect(page.getByText("Saved to /fixture/destination/book.zh.epub")).toBeVisible();
 });
 
 test("an open native save shows indeterminate progress without a percentage", async ({ page }) => {
@@ -194,9 +140,9 @@ test("an open native save shows indeterminate progress without a percentage", as
   await expect(progress.getByRole("progressbar")).not.toHaveAttribute("aria-valuenow");
   await page.evaluate(() => {
     (window as unknown as { finishSave: (value: unknown) => void })
-      .finishSave({ path: "/fixture/book.docx" });
+      .finishSave({ path: "/fixture/book.epub" });
   });
-  await expect(page.getByText("Saved to /fixture/book.docx", { exact: true })).toBeVisible();
+  await expect(page.getByText("Saved to /fixture/book.epub", { exact: true })).toBeVisible();
   await expect(progress).toHaveCount(0);
 });
 

@@ -24,14 +24,12 @@ def test_writer_rejection_keeps_the_writer_message():
     """The 422 text must stay byte-identical to what the writer raised."""
     with pytest.raises(ApiError) as caught:
         resolve_export(
-            {"fmt": "pdf", "initialized": True},
-            {"meta": {"mineru": True}},
-            ExportRequest(format="pdf"),
+            {"fmt": "epub", "initialized": True},
+            {"fmt": "epub", "meta": {}},
+            ExportRequest.model_construct(format="pdf"),
         )
     assert caught.value.code == INVALID_CONFIGURATION
-    assert caught.value.detail == (
-        "PDF export is only available for BabelDOC projects; use EPUB, DOCX or HTML instead."
-    )
+    assert caught.value.detail == "Unsupported output format: pdf (supported: epub)"
 
 
 def test_migrated_errors_still_satisfy_except_http_exception():

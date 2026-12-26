@@ -1,7 +1,5 @@
 /** Canonical interface messages. Keys are shared by every locale. */
 const en = {
-  "settings.mineruTitle": "MinerU PDF parsing",
-  "settings.mineruDeployment": "Set MINERU_API_KEY in the server environment.",
   "runtime.loadingPage": "Loading page…",
   "runtime.pageFailed": "Unable to load this page.",
   "runtime.reload": "Reload",
@@ -155,14 +153,13 @@ const en = {
   "export.edition": "Edition",
   "export.monolingual": "Monolingual",
   "export.bilingual": "Bilingual",
-  "export.pdfBilingualLayout": "Each PDF page pairs the original and translated pages side by side at their original size; the version selected first is on the left.",
   "settings.bilingualOrder": "Bilingual order",
   "settings.translationFirst": "Translation first",
   "settings.sourceFirst": "Source first",
   "settings.includeAnAboutThisTranslationPage": "Add an EPUB “About this translation” page",
   "settings.preserveSourceFormattingInBilingualOutput":
     "Preserve source formatting in bilingual output",
-  "settings.preserveSourceStyleHelp": "Not for PDF.",
+  "settings.preserveSourceStyleHelp": "Applies to bilingual EPUB exports.",
   "common.submitting": "Submitting…",
   "export.generateExport": "Generate export",
   "export.saving": "Saving the export…",
@@ -192,7 +189,6 @@ const en = {
     "Deleted {deleted}, failed {failed}: {error}",
   "glossary.csvFile": "CSV file",
   "glossary.jsonFile": "JSON file",
-  "glossary.ankiDeck": "Anki deck (.apkg)",
   "glossary.import": "Import",
   "glossary.addTerm": "Add term",
   "glossary.searchSourceTermsTranslationsOrAliases":
@@ -518,7 +514,6 @@ const en = {
   "settings.tokensPerBatch": "Tokens per batch",
   "settings.tokensPerParagraph": "Tokens per paragraph",
   "settings.reviewConcurrency": "Review concurrency",
-  "settings.pdfParser": "PDF parser",
   "settings.advancedYamlConfiguration": "Advanced YAML configuration",
   "settings.applyYaml": "Apply YAML",
   "settings.discardChanges": "Discard changes",
@@ -640,7 +635,6 @@ const en = {
   "settings.sectionWorkflow": "Workflow",
   "settings.sectionTranslationStyle": "Translation style",
   "settings.sectionExport": "Export preferences",
-  "settings.sectionPdf": "PDF",
   "settings.sectionAdvanced": "Advanced",
   "settings.credentialsFailed": "Configuration saved, but an API key could not be saved. Save again to retry.",
   "providerSettings.connections": "Connections",

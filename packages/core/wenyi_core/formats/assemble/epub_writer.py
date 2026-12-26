@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import os
 from html import escape
-from urllib.parse import quote
 
 from bs4 import BeautifulSoup
 
@@ -22,10 +21,7 @@ from wenyi_core.formats.assemble.html_renderer import (
     _render_chapter_html,
     _render_paragraph_html,
 )
-from wenyi_core.formats.assemble.html_resources import (
-    _IMAGE_EXTENSION_BY_TYPE,
-    _package_html_resources,
-)
+from wenyi_core.formats.assemble.html_resources import _package_html_resources
 from wenyi_core.formats.assemble.writer_common import (
     _ch_title,
     _epub_lang,
@@ -33,9 +29,7 @@ from wenyi_core.formats.assemble.writer_common import (
     _manifest_target_lang,
     _merged_paragraphs,
     _resolve_export_title,
-    _sanitize_filename,
 )
-from wenyi_core.formats.ingest.fb2_reader import read_fb2_binaries, read_fb2_image_alts
 from wenyi_core.models.document import KIND_HEADING
 
 from .export_view import AssembleStore, ExportViewStore
@@ -103,13 +97,6 @@ def _assemble_epub(
     return out_path
 
 
-def _fb2_image_div(href: str, alt: str) -> str:
-    return (
-        f'<div class="fb2-image"><img src="{escape(href, quote=True)}"'
-        f' alt="{escape(alt, quote=True)}"/></div>'
-    )
-
-
 def _build_epub_from_chapters(
     store: AssembleStore,
     source_path: str,
@@ -131,64 +118,12 @@ def _build_epub_from_chapters(
     resources: list[EpubResource] = []
     toc: list[EpubTocEntry] = []
     toc_stack: list[tuple[int, list[EpubTocEntry]]] = []
-    image_hrefs: dict[str, str] = {}
-    raw_meta = m.get("meta")
-    manifest_meta = raw_meta if isinstance(raw_meta, dict) else {}
-    image_alts: dict[str, str] = {}
-    if m.get("fmt") == "fb2":
-        binaries = read_fb2_binaries(source_path)
-        image_alts = read_fb2_image_alts(source_path)
-        cover_id = manifest_meta.get("fb2_cover_image")
-        used_hrefs: set[str] = set()
-        for index, (resource_id, (content_type, payload)) in enumerate(binaries.items()):
-            stem, extension = os.path.splitext(os.path.basename(resource_id))
-            safe_stem = _sanitize_filename(stem, f"image-{index}")
-            extension = extension.lower() or _IMAGE_EXTENSION_BY_TYPE.get(content_type, ".bin")
-            href = f"images/{safe_stem}{extension}"
-            suffix = 2
-            while href in used_hrefs:
-                href = f"images/{safe_stem}-{suffix}{extension}"
-                suffix += 1
-            used_hrefs.add(href)
-            image_hrefs[resource_id] = quote(href, safe="/")
-            resources.append(
-                EpubResource(
-                    href=href,
-                    media_type=content_type,
-                    content=payload,
-                    cover_image=resource_id == cover_id,
-                )
-            )
-
     for c in m["chapters"]:
         ch = store.load_chapter(c["index"])
         ch_title = _ch_title(c) or ch.title
         body_parts = []
-        images_by_position: dict[int, list[tuple[str, str]]] = {}
-        raw_images = ch.meta.get("fb2_images")
-        if isinstance(raw_images, list):
-            for image in raw_images:
-                if not isinstance(image, dict):
-                    continue
-                position = image.get("position")
-                resource_id = image.get("id")
-                if not isinstance(position, int) or not isinstance(resource_id, str):
-                    continue
-                href = image_hrefs.get(resource_id)
-                if href:
-                    images_by_position.setdefault(position, []).append(
-                        (href, image_alts.get(resource_id, ""))
-                    )
-                elif warnings is not None:
-                    warnings.append(
-                        f"chapter {c['index']}: unresolved FB2 image reference: {resource_id}"
-                    )
-
         paragraphs = _merged_paragraphs(ch)
         for position, (kind, target, source, level) in enumerate(paragraphs):
-            body_parts.extend(
-                _fb2_image_div(href, alt) for href, alt in images_by_position.get(position, [])
-            )
             body_parts.extend(
                 _render_paragraph_html(
                     kind,
@@ -200,9 +135,6 @@ def _build_epub_from_chapters(
                     heading_level=min(level, 6),
                 )
             )
-        body_parts.extend(
-            _fb2_image_div(href, alt) for href, alt in images_by_position.get(len(paragraphs), [])
-        )
         fname = f"ch{c['index']}.xhtml"
         content = (
             f'<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="{lang}">'

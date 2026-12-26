@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 
@@ -25,7 +24,6 @@ def build_workflow(
     client: LLMClient,
     storage: Storage,
     *,
-    mineru_token_resolver: Callable[[], str | None] | None = None,
     workflow_run_id: str | None = None,
 ) -> WorkflowRunner:
     """Bind one workflow runner; the only module that names the orchestration class."""
@@ -34,8 +32,8 @@ def build_workflow(
         client=client,
         storage=storage,
         allow_glossary_notes=True,
-        mineru_token_resolver=mineru_token_resolver,
         workflow_run_id=workflow_run_id,
+        require_glossary_pin=True,
     )
 
 
@@ -89,8 +87,7 @@ def operation_services(context: BackendContext) -> OperationServices:
         source_for=partial(resolve_source, context),
         build_client=context.build_client,
         exports_dir=exports_dir,
-        build_workflow=partial(build_workflow, mineru_token_resolver=context.mineru_token_resolver),
-        mineru_token_resolver=context.mineru_token_resolver,
+        build_workflow=build_workflow,
     )
 
 

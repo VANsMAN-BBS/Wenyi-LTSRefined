@@ -7,54 +7,24 @@ from wenyi_backend import export_plan
 from wenyi_backend.schemas import ExportRequest
 
 
-@pytest.mark.parametrize(
-    "source_format,meta,expected",
-    [
-        ("epub", {}, "epub"),
-        ("docx", {}, "docx"),
-        ("html", {}, "html"),
-        ("pdf", {"pdf_export": "babeldoc"}, "pdf"),
-    ],
-)
-def test_default_plan_policy_matches_source(source_format, meta, expected):
+def test_default_plan_policy_matches_source():
     fmt, options = export_plan.resolve_export(
-        {"initialized": True, "fmt": source_format},
-        {"fmt": source_format, "meta": meta},
+        {"initialized": True, "fmt": "epub"},
+        {"fmt": "epub", "meta": {}},
         ExportRequest(bilingual=True),
     )
-    assert fmt == expected
+    assert fmt == "epub"
     assert options["bilingual"] is True
-
-
-@pytest.mark.parametrize("source_format", ["pdf", "epub", "txt", "docx", "html"])
-@pytest.mark.parametrize("meta", [None, {}, {"mineru": True}, {"babeldoc": False}])
-def test_pdf_export_requires_saved_babeldoc_metadata(source_format, meta):
-    with pytest.raises(HTTPException, match="PDF export is only available for BabelDOC") as error:
-        export_plan.resolve_export(
-            {"initialized": True, "fmt": source_format},
-            {"meta": meta},
-            ExportRequest(format="pdf"),
-        )
-    assert error.value.status_code == 422
 
 
 def test_plan_requires_a_parse_not_translation_initialization():
     with pytest.raises(HTTPException) as error:
-        export_plan.resolve_export({"initialized": False, "fmt": "txt"}, None, ExportRequest())
+        export_plan.resolve_export({"initialized": False, "fmt": "epub"}, None, ExportRequest())
     assert error.value.status_code == 409
     fmt, _ = export_plan.resolve_export(
-        {"initialized": False, "fmt": "txt"}, {"fmt": "txt", "meta": {}}, ExportRequest()
+        {"initialized": False, "fmt": "epub"}, {"fmt": "epub", "meta": {}}, ExportRequest()
     )
     assert fmt == "epub"
-
-
-@pytest.mark.parametrize("meta", [{"pdf_export": "babeldoc"}, {"babeldoc": True}])
-def test_babeldoc_pdf_export_needs_no_local_rendering_engine(meta):
-    fmt, options = export_plan.resolve_export(
-        {"initialized": True, "fmt": "pdf"}, {"meta": meta}, ExportRequest(format="pdf")
-    )
-    assert fmt == "pdf"
-    assert "pdf_engine" not in options
 
 
 @pytest.mark.parametrize(
@@ -62,7 +32,9 @@ def test_babeldoc_pdf_export_needs_no_local_rendering_engine(meta):
 )
 def test_retired_export_request_fields_are_rejected(retired):
     with pytest.raises(ValidationError, match=next(iter(retired))):
-        ExportRequest.model_validate({"format": "pdf", **retired})
+        ExportRequest.model_validate({"format": "epub", **retired})
+    with pytest.raises(ValidationError, match="format"):
+        ExportRequest.model_validate({"format": "pdf"})
 
 
 @pytest.mark.parametrize(
@@ -94,9 +66,9 @@ def test_export_filename_reduces_the_stem_to_a_windows_safe_name(filename, expec
     """
     project = {"source_meta": {"original_filename": filename}}
     assert export_plan.export_stem(filename) == expected
-    assert export_plan.export_filename(project, "zh", "docx", False) == f"{expected}.zh.docx"
+    assert export_plan.export_filename(project, "zh", "epub", False) == f"{expected}.zh.epub"
 
 
 def test_export_filename_without_source_metadata_stays_usable():
     """A project that never recorded a source name still gets a nameable export."""
-    assert export_plan.export_filename({}, "zh", "docx", True) == "translation.zh-bi.docx"
+    assert export_plan.export_filename({}, "zh", "epub", True) == "translation.zh-bi.epub"

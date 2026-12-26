@@ -139,7 +139,6 @@ def _place(group: list[Segment], required: set[str], placements: list[Placement]
     target = "".join(resolved.targets)
     items = {item["id"]: item for item in record.items}
     found = {row["id"]: row for row in resolved.placements}
-    carried = set(found)
     stated = set()
     for order, row in enumerate(placements or ()):
         point = items.get(row.id, {}).get("mode") == "point"
@@ -160,7 +159,7 @@ def _place(group: list[Segment], required: set[str], placements: list[Placement]
             "status": "aligned",
             "method": "edited",
         }
-    if required - (carried if record.keeps_markers else found.keys()):
+    if required - found.keys():
         raise ValueError(
             "Keep every image, formula or other object of the paragraph: write U+FFFC (\ufffc) "
             "once for each, in the order of the source"
@@ -176,8 +175,7 @@ def _place(group: list[Segment], required: set[str], placements: list[Placement]
                 "target_start": 0,
                 "target_end": len(target),
             }
-    if not record.keeps_markers:
-        for segment, text in zip(group, resolved.targets):
-            if segment.target is not None:
-                segment.target = text
+    for segment, text in zip(group, resolved.targets):
+        if segment.target is not None:
+            segment.target = text
     record.settle(source, target, found.values())

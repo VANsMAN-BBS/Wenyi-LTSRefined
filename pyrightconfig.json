@@ -1,10 +1,7 @@
 {
   "include": [
     "packages/core/wenyi_core",
-    "packages/cli/wenyi_cli",
     "packages/core/tests",
-    "apps/api/wenyi_api",
-    "apps/api/tests",
     "packages/backend/wenyi_backend",
     "packages/backend/tests",
     "apps/desktop/backend/wenyi_desktop",
@@ -14,15 +11,17 @@
     "**/__pycache__",
     "**/node_modules",
     ".venv",
+    ".scratch",
     "build",
     "dist",
     "output",
-    "state"
+    "state",
+    "target"
   ],
   "venvPath": ".",
   "venv": ".venv",
   "pythonVersion": "3.10",
-  "pythonPlatform": "Linux",
+  "pythonPlatform": "Windows",
   "typeCheckingMode": "basic",
   "reportMissingImports": true,
   "reportMissingTypeStubs": false,
@@ -30,10 +29,7 @@
   "reportPrivateImportUsage": "none",
   "extraPaths": [
     "packages/core",
-    "packages/cli",
     "packages/core/tests",
-    "apps/api",
-    "apps/api/tests",
     "packages/backend",
     "packages/backend/tests",
     "apps/desktop/backend",

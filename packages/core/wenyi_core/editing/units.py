@@ -6,8 +6,8 @@ from collections import defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
 
-from ..formats.documents import is_character, item_offsets, paragraph_units, saved_translation
 from ..formats.markup.placements import PlacementRecord
+from ..formats.units import is_character, item_offsets, paragraph_units, saved_translation
 from ..models.document import SKIP_META_KEY, Chapter, Segment
 from ..text.alignment.objects import OBJECT_PREFIX
 from ..text.editor import Editor, Edits, Problems, TextChange
@@ -131,14 +131,13 @@ def _paragraph(
         if before is None or text != part.text
     }
     record = PlacementRecord(slices[0].segment)
-    markers = {item["id"]: item["marker"] for item in record.items if "marker" in item}
     objects = iter(after.placeholders)
 
     def stored(text: str) -> str:
         pieces = []
         for char in text:
-            if char == OBJECT_CHAR and not is_character(item := next(objects)):
-                char = markers.get(item.key, "") if record.keeps_markers else ""
+            if char == OBJECT_CHAR and not is_character(next(objects)):
+                char = ""
             pieces.append(char)
         return "".join(pieces)
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, cast
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 from pydantic import BaseModel
 from wenyi_backend.context import current_context
 from wenyi_backend.errors import EXPORT_NOT_FOUND, ApiError
@@ -86,10 +86,7 @@ def save_content(pid: str, export_id: int) -> ExportResponse:
     backend = _backend()
     require_project(pid)
     try:
-        stream, _ = backend.open_export(pid, export_id, inline_html=True)
+        stream, _ = backend.open_export(pid, export_id)
     except FileNotFoundError as error:
         raise ApiError(EXPORT_NOT_FOUND, 404, "Completed export not found") from error
-    except (OSError, ValueError) as error:
-        raise HTTPException(409, "Export assets changed or contain unsafe paths") from error
-
     return ExportResponse(stream)

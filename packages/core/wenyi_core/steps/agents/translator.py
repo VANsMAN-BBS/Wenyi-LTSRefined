@@ -102,7 +102,7 @@ class Translator(Agent):
     ) -> tuple[list[str], Messages]:
         """Translate one batch and validate output types, count and (by default) nonempty content.
 
-        When ``allow_empty_translations`` is true (MinerU PDF path), blank strings are kept as
+        When ``allow_empty_translations`` is true, blank strings are kept as
         formal targets so VLM OCR junk that the model refuses to translate does not abort the run.
         Returns the translations and the three-turn transcript for optional polish continuation.
         """
@@ -307,7 +307,7 @@ class Translator(Agent):
 
         # Fall back to individual paragraphs. If any still fails, stop explicitly and preserve saved
         # batches for resume. Without allow_empty_translations, empty placeholders must not mark
-        # the chapter complete; MinerU may persist "" when the model returns a blank string.
+        # the chapter complete; an explicit blank model response is retained when allowed.
         targets = list(sources)
         for index, source, annotation_context in zip(
             translated_indices,

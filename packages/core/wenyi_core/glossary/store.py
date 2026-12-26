@@ -451,7 +451,7 @@ class GlossaryStore:
         query = f"SELECT * FROM glossary{where} ORDER BY source COLLATE BINARY"
         if q.strip():
             # Stream substring searches to preserve Python's Unicode casefold semantics.
-            # SQL lower()/LIKE differ across SQLite and PostgreSQL for characters such as ß.
+            # SQL lower()/LIKE can differ between platforms for characters such as ß.
             rows = self.conn.execute(query, params)
             return search_term_page(
                 (GlossaryTerm.from_row(row) for row in rows), q, offset=offset, limit=limit

@@ -4,8 +4,6 @@ import {
   BookOpenCheck,
   Code,
   FileOutput,
-  FileScan,
-  Info,
   Languages,
   LayoutDashboard,
   Library,
@@ -96,13 +94,11 @@ export const routeEntries: RouteEntry[] = [
 ];
 
 export type SettingsSectionId =
-  | "general" | "providers" | "defaults" | "workflow" | "pdf"
-  | "advanced" | "diagnostics" | "updates";
+  | "general" | "providers" | "defaults" | "workflow"
+  | "advanced" | "diagnostics";
 
 export const settingsSectionAliases = new Map<string, SettingsSectionId>([
   ["general", "general"],
-  ["mineru", "pdf"],
-  ["plugins", "pdf"],
 ]);
 
 type SettingsNavEntry = {
@@ -110,7 +106,7 @@ type SettingsNavEntry = {
   icon: LucideIcon;
 } & (
   | { label: MessageKey; capability?: never }
-  | { label?: never; capability: "diagnostics" | "updates" }
+  | { label?: never; capability: "diagnostics" }
 );
 
 const settingsSections: SettingsNavEntry[] = [
@@ -118,10 +114,8 @@ const settingsSections: SettingsNavEntry[] = [
   { id: "providers", label: "settings.sectionProviders", icon: Plug },
   { id: "defaults", label: "settings.stageModels", icon: Sparkles },
   { id: "workflow", label: "settings.sectionWorkflow", icon: Workflow },
-  { id: "pdf", label: "settings.sectionPdf", icon: FileScan },
   { id: "advanced", label: "settings.sectionAdvanced", icon: Code },
   { id: "diagnostics", icon: Activity, capability: "diagnostics" },
-  { id: "updates", icon: Info, capability: "updates" },
 ];
 
 export function availableSettingsSections(locale: string, t: (key: MessageKey) => string) {
