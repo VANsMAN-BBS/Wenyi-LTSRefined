@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.12.0-beta.4 - 2026-12-26
+
+### Fixed
+
+- Release build order now inspects `target/release/wenyi-desktop.exe` after the Tauri build instead of before it, so fresh CI checkouts no longer fail because the target executable does not exist yet.
+
 ## 1.12.0-beta.3 - 2026-12-26
 
 ### Fixed
@@ -37,4 +43,4 @@
 
 ## Unreleased
 
-- See `1.12.0-beta.3` above for the Stage 12–14 beta baseline.
+- See `1.12.0-beta.4` above for the Stage 12–14 beta baseline.

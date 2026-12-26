@@ -125,12 +125,13 @@ console.log(`Wenyi Personal ${version.version} (Python ${version.python})`);
 run('pnpm', ['-C', 'apps/desktop/frontend', 'build']);
 if (build) {
   run('uv', ['run', '--no-project', 'python', 'scripts/dev/desktop_sidecar.py']);
-  run('uv', ['run', '--no-project', 'python', 'scripts/dev/desktop_pe.py', path.join('target/release/wenyi-desktop.exe')]);
   // pnpm 9 exec changes cwd to the nearest package root, outside the native project.
   const tauriCli = createRequire(import.meta.url).resolve('@tauri-apps/cli/tauri.js');
   run(process.execPath, [tauriCli, 'build',
     '--config', path.join(root, 'apps/desktop/tauri.bundle.conf.json'),
     '--config', versionConfig, ...args], path.join(root, 'apps/desktop'));
+  // Inspect the freshly built executable after the native build, not a stale target file.
+  run('uv', ['run', '--no-project', 'python', 'scripts/dev/desktop_pe.py', path.join('target/release/wenyi-desktop.exe')]);
 } else {
   run('cargo', ['run', '--locked', '--manifest-path', 'apps/desktop/Cargo.toml', '--', ...args]);
 }
