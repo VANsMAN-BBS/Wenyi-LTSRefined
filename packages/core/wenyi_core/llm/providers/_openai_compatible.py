@@ -31,6 +31,7 @@ from ..transport import (
     RequestContext,
     ResolvedModel,
     _cooperative_stop,
+    _request_stop,
 )
 from ..usage import (
     UsageSample,
@@ -297,10 +298,14 @@ def _iter_stream(
     last_chunk_at = request_start
     started_tokens = trace.first_token_monotonic is not None
     while True:
-        if context.should_cancel is not None and context.should_cancel():
+        stop = _request_stop(context)
+        if stop is not None:
             _close_stream(stream)
-            raise _cooperative_stop(context)
+            raise stop
         now = time.monotonic()
+        remaining = (
+            context.remaining_task_seconds() if context.remaining_task_seconds is not None else None
+        )
         if started_tokens:
             idle_anchor = max(
                 last_chunk_at,
@@ -319,8 +324,11 @@ def _iter_stream(
                 now - request_start,
                 bytes_received=getattr(trace, "bytes_received", 0),
             )
+        wait = min(0.1, max(0.001, deadline - now))
+        if remaining is not None:
+            wait = min(wait, max(0.001, remaining))
         try:
-            kind, item = items.get(timeout=min(0.1, max(0.001, deadline - now)))
+            kind, item = items.get(timeout=wait)
         except queue.Empty:
             continue
         if kind == "done":
@@ -560,10 +568,13 @@ class OpenAICompatibleBaseClient(ProviderAdapter, Generic[OptionsT]):
         write_budget = policy.total_request_seconds
         total_budget = policy.total_request_seconds
         if remaining is not None:
-            connect_budget = min(connect_budget, max(0.001, remaining))
-            read_budget = min(read_budget, max(0.001, remaining))
-            write_budget = min(write_budget, max(0.001, remaining))
-            total_budget = min(total_budget, max(0.001, remaining))
+            # Let the task-deadline check classify a transport timeout that was clipped
+            # to the remaining task budget; a tiny grace avoids timer-order races.
+            clipped = max(0.001, remaining + 0.02)
+            connect_budget = min(connect_budget, clipped)
+            read_budget = min(read_budget, clipped)
+            write_budget = min(write_budget, clipped)
+            total_budget = min(total_budget, clipped)
         timeout = httpx2.Timeout(
             connect=connect_budget,
             read=read_budget,

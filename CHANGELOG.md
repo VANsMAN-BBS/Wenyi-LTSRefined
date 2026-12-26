@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.12.0-beta.2 - 2026-12-26
+
+### Fixed
+
+- Task deadlines now interrupt active streaming reads and clipped non-streaming transport timeouts deterministically; retry waits and extra attempts are suppressed once the task deadline stops the request, including with retries disabled.
+- The desktop import-boundary probe follows the installed desktop package version instead of a stale fixed version, and the timeout fault test warms its HTTP client before timing the short task budget.
+
 ## 1.12.0-beta.1 - 2026-12-26
 
 ### Added
@@ -24,4 +31,4 @@
 
 ## Unreleased
 
-- See `1.12.0-beta.1` above for the Stage 12–14 beta baseline.
+- See `1.12.0-beta.2` above for the Stage 12–14 beta baseline.

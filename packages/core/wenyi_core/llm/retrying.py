@@ -578,11 +578,22 @@ def provider_retry(
             retry_kwargs["sleep"] = retrying_sleep
 
         def retry_filter(error) -> bool:
-            # Cancellation/lease loss is not a transient provider failure: do not emit
-            # retry waits or start another attempt after the caller stopped the request.
+            # Cancellation and task deadlines are cooperative stops, not transient
+            # provider failures: do not emit retry waits or start another attempt.
             if should_cancel is not None and should_cancel():
+                stop = stop_error() if stop_error is not None else None
+                if stop is not None:
+                    raise stop from None
+                raise RequestCancelled(CANCEL_MESSAGE) from None
+            if not is_retryable_provider_error(
+                error, operation=reporter.stage, policy=retry_policy
+            ):
                 return False
-            return is_retryable_provider_error(error, operation=reporter.stage, policy=retry_policy)
+            if stop_error is not None:
+                stop = stop_error()
+                if stop is not None:
+                    raise stop from None
+            return True
 
         retrying_call = retry(
             stop=stop_after_attempt(max(1, max_retries + 1)),
@@ -599,12 +610,16 @@ def provider_retry(
         def cancellable_call(*args, **kwargs):
             try:
                 return retrying_call(*args, **kwargs)
-            except BaseException:
+            except BaseException as error:
                 if cancel_check():
                     stop = stop_error() if stop_error is not None else None
                     if stop is not None:
                         raise stop from None
                     raise RequestCancelled(CANCEL_MESSAGE) from None
+                if stop_error is not None and isinstance(error, ProviderTimeoutError):
+                    stop = stop_error()
+                    if stop is not None:
+                        raise stop from None
                 raise
 
         return cancellable_call

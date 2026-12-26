@@ -60,7 +60,9 @@ def _environment() -> dict[str, str]:
     env["PYTHONPATH"] = os.pathsep.join(str(root) for root in roots)
     env["PYTHONUTF8"] = "1"
     env["PYTHONDONTWRITEBYTECODE"] = "1"
-    env["WENYI_DESKTOP_VERSION"] = "1.11.0"
+    from importlib.metadata import version
+
+    env["WENYI_DESKTOP_VERSION"] = version("wenyi-desktop")
     return env
 
 

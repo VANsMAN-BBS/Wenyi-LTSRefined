@@ -628,13 +628,26 @@ def test_abnormal_finish_reason_is_rejected_and_not_retried():
 
 
 def test_task_timeout_stops_active_streaming_and_non_streaming_requests():
+    stream_warm = [True]
+    nonstream_warm = [True]
+
     def streaming(handler, body):
+        if stream_warm[0]:
+            stream_warm[0] = False
+            start_sse(handler)
+            write_raw(handler, event(chunk("warm", finish_reason="stop")))
+            write_raw(handler, DONE)
+            return
         start_sse(handler)
         for _ in range(20):
             write_raw(handler, event(chunk("tick")))
             time.sleep(0.03)
 
     def non_streaming(handler, body):
+        if nonstream_warm[0]:
+            nonstream_warm[0] = False
+            json_response(handler, completion("warm"))
+            return
         time.sleep(0.5)
         json_response(handler, completion("late"))
 
@@ -643,6 +656,9 @@ def test_task_timeout_stops_active_streaming_and_non_streaming_requests():
     )
     with ProviderHTTPServer(streaming) as server:
         client = make_client(server.base_url, policy=policy)
+        # Warm the lazy HTTP client before starting the short task-budget probe.
+        client.limits.started = client.limits.clock() + 10
+        assert client.complete(MESSAGES, operation="translation.body") == "warm"
         # Simulate a task that already consumed most of its 1s budget before this call.
         client.limits.started = client.limits.clock() - 0.78
         events = collect_events(client)
@@ -660,6 +676,29 @@ def test_task_timeout_stops_active_streaming_and_non_streaming_requests():
     )
     with ProviderHTTPServer(non_streaming) as server:
         client = make_client(server.base_url, policy=non_stream_policy)
+        client.limits.started = client.limits.clock() + 10
+        assert client.complete(MESSAGES, operation="translation.body") == "warm"
+        client.limits.started = client.limits.clock() - 0.78
+        events = collect_events(client)
+        started = time.monotonic()
+        with pytest.raises(RequestStopped) as caught:
+            client.complete(MESSAGES, operation="translation.body")
+        elapsed = time.monotonic() - started
+    assert "Task timeout" in str(caught.value)
+    assert 0.15 <= elapsed < 0.7
+    assert not any(row["event"] == "llm_request_completed" for row in events)
+    assert not any(row["event"] == "llm_retry_wait" for row in events)
+
+    # Production retries are disabled; a clipped read timeout must still surface as a
+    # cooperative stop rather than a provider timeout or a retry wait.
+    zero_retry_policy = _policy(
+        streaming=False, total=0.8, connect=0.1, first_byte=0.8, max_retries=0, task=1.0
+    )
+    nonstream_warm[0] = True
+    with ProviderHTTPServer(non_streaming) as server:
+        client = make_client(server.base_url, policy=zero_retry_policy)
+        client.limits.started = client.limits.clock() + 10
+        assert client.complete(MESSAGES, operation="translation.body") == "warm"
         client.limits.started = client.limits.clock() - 0.78
         events = collect_events(client)
         started = time.monotonic()
