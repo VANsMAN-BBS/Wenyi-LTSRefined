@@ -117,7 +117,11 @@ def default_workspace() -> Path:
             if configured and Path(configured).is_absolute()
             else Path.home() / ".local" / "share"
         )
-    return base / ("wenyi" if sys.platform not in {"win32", "darwin"} else "Wenyi") / "Desktop"
+    return (
+        base
+        / ("wenyipersonal" if sys.platform not in {"win32", "darwin"} else "WenyiPersonal")
+        / "Desktop"
+    )
 
 
 class LocalBoundary:

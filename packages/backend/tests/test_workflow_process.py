@@ -112,8 +112,9 @@ def write(request, options, send):
         with RunTimer("translate") as timer:
             if options["bound"]:
                 timer.store = store
-            # Stay running long enough for the supervisor to learn the clock.
-            time.sleep(0.6)
+            # Stay running long enough for the supervisor to learn the clock with a small
+            # scheduling margin over the 1.1s elapsed-time assertion below.
+            time.sleep(0.65)
             if not options["finish"]:
                 send({"working": True})
                 threading.Event().wait()

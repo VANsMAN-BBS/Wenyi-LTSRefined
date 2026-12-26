@@ -20,6 +20,7 @@ from pydantic import (
 from pydantic_core import InitErrorDetails
 
 from .operation_names import OPERATION_NAMES, require_operation_name
+from .policy import ProviderPolicyOverrideConfig, RequestPolicyConfig
 
 
 def _located_error(error: ValueError, location: tuple[str, ...]) -> ValidationError:
@@ -65,18 +66,27 @@ class ProviderConfig(BaseModel):
     kind: str
     base_url: str | None = None
     api_key_env: str | None = None
-    timeout: float = Field(default=600, gt=0, allow_inf_nan=False)
-    max_retries: int = Field(default=4, ge=0)
+    # None inherits llm.request_policy; explicit values are optional connection overrides.
+    timeout: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    max_retries: int | None = Field(default=None, ge=0)
     max_concurrency: int | None = Field(default=None, gt=0)
     quota_group: str | None = None
-    stream: bool = False
+    stream: bool | None = None
+    policy: ProviderPolicyOverrideConfig | None = None
 
     @model_serializer(mode="wrap")
     def _omit_disabled_stream(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        """Keep the dumps of non-streaming connections stable: cache keys hash them."""
+        """Keep default dumps stable: omitted transport settings inherit request_policy."""
         data = handler(self)
-        if not self.stream:
-            data.pop("stream", None)
+        for key in (
+            "timeout",
+            "max_retries",
+            "max_concurrency",
+            "stream",
+            "policy",
+        ):
+            if data.get(key) is None and key in data:
+                data.pop(key)
         return data
 
     @field_validator("base_url")
@@ -161,6 +171,38 @@ class LLMConfig(BaseModel):
     routes: dict[str, RouteConfig] = Field(default_factory=dict)
     quotas: dict[str, QuotaConfig] = Field(default_factory=dict)
     budget: BudgetConfig = Field(default_factory=BudgetConfig)
+    request_policy: RequestPolicyConfig = Field(default_factory=RequestPolicyConfig)
+
+    @model_validator(mode="before")
+    @classmethod
+    def migrate_legacy_request_defaults(cls, raw: Any) -> Any:
+        """Legacy default transport values become inherited policy values.
+
+        Configurations written before request_policy existed always serialized timeout=600
+        and max_retries=4. Dropping those exact defaults lets one global setting apply while
+        preserving deliberate non-default overrides (for example max_retries=0).
+        """
+        if not isinstance(raw, dict):
+            return raw
+        if "request_policy" in raw:
+            return raw
+        raw = dict(raw)
+        providers = raw.get("providers")
+        if isinstance(providers, dict):
+            providers = dict(providers)
+            for name, connection in providers.items():
+                if not isinstance(connection, dict):
+                    continue
+                cleaned = dict(connection)
+                if cleaned.get("timeout") == 600:
+                    cleaned.pop("timeout", None)
+                if cleaned.get("max_retries") == 4:
+                    cleaned.pop("max_retries", None)
+                if cleaned.get("stream") is False:
+                    cleaned.pop("stream", None)
+                providers[name] = cleaned
+            raw["providers"] = providers
+        return raw
 
     @model_validator(mode="before")
     @classmethod
@@ -206,6 +248,30 @@ class LLMConfig(BaseModel):
                 provider.validate_connection(connection)
             except ValueError as error:
                 raise _located_error(error, ("providers", name)) from error
+            override = connection.policy
+            if override is not None:
+                total = (
+                    override.timeouts.total_request_seconds
+                    if override.timeouts.total_request_seconds is not None
+                    else connection.timeout
+                    if connection.timeout is not None
+                    else self.request_policy.timeouts.total_request_seconds
+                )
+                for field in (
+                    "connect_seconds",
+                    "first_byte_seconds",
+                    "first_token_seconds",
+                    "stream_idle_seconds",
+                ):
+                    value = getattr(override.timeouts, field)
+                    if value is not None and value > total:
+                        raise _located_error(
+                            ValueError(
+                                f"llm.providers.{name}.policy.timeouts.{field} "
+                                "cannot exceed total_request_seconds"
+                            ),
+                            ("providers", name, "policy", "timeouts", field),
+                        )
             if connection.quota_group and connection.quota_group not in self.quotas:
                 raise _located_error(
                     ValueError(f"llm.providers.{name}.quota_group: unknown quota group"),

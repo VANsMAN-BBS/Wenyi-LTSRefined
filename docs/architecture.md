@@ -1,6 +1,6 @@
 # Architecture
 
-Wenyi Desktop is a self-contained Windows desktop application. The Tauri shell starts a bundled
+Wenyi Personal is a self-contained Windows desktop application. The Tauri shell starts a bundled
 Python sidecar on a private loopback port and manages its lifecycle. The WebView frontend talks to
 that local HTTP API and native IPC commands; no external daemon is required.
 

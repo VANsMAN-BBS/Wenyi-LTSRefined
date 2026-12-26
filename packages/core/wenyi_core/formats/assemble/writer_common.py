@@ -31,7 +31,7 @@ def output_backend(manifest: dict, fmt: str) -> str:
 
 
 def default_output_format(manifest: dict) -> str:
-    """Every Wenyi Desktop project exports EPUB."""
+    """Every Wenyi Personal project exports EPUB."""
     del manifest
     return "epub"
 

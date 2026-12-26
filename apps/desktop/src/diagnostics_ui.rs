@@ -219,7 +219,7 @@ pub fn export_from_menu(app: &tauri::AppHandle) {
 
 pub fn startup_failure(diagnostics: &Diagnostics) {
     diagnostics.record(Source::Native, Event::EngineFailed, json!({}));
-    if rfd::MessageDialog::new().set_title("Wenyi Desktop")
+    if rfd::MessageDialog::new().set_title("Wenyi Personal")
         .set_description("Desktop could not start. Save a diagnostic report? No document content or credentials are included.")
         .set_buttons(rfd::MessageButtons::YesNo).show() == rfd::MessageDialogResult::Yes {
         let roots = diagnostics.status().directory.into_iter().map(PathBuf::from).collect::<Vec<_>>();
@@ -227,7 +227,7 @@ pub fn startup_failure(diagnostics: &Diagnostics) {
             || diagnostics.bundle(Range::Day, || false).map_err(|message| {
                 crate::ipc_error::IpcError::new(codes::DIAGNOSTICS_COLLECTION_FAILED, message)
             }), || false).is_err() {
-            rfd::MessageDialog::new().set_title("Wenyi Desktop")
+            rfd::MessageDialog::new().set_title("Wenyi Personal")
                 .set_description("Could not save the diagnostic report. Check destination permissions and free space.")
                 .set_level(rfd::MessageLevel::Error).show();
         }

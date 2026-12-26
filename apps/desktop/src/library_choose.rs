@@ -41,7 +41,7 @@ pub async fn native_library_choose(
     }
     tauri::async_runtime::spawn_blocking(move || {
         let chosen = rfd::FileDialog::new()
-            .set_title("Choose a Wenyi project folder")
+            .set_title("Choose a Wenyi Personal project folder")
             .pick_folder();
         match chosen {
             None => Ok(None),

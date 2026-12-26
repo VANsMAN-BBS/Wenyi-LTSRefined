@@ -373,7 +373,7 @@ fn run_diagnostic_save(
             chrono::Utc::now().format("%Y%m%dT%H%M%SZ")
         ),
         extension: "zip".into(),
-        label: "Wenyi diagnostic report".into(),
+        label: "Wenyi Personal diagnostic report".into(),
         request: None,
         protected_roots: roots.to_vec(),
     };

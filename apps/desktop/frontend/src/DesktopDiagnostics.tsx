@@ -78,7 +78,7 @@ export function DesktopDiagnostics() {
       // Intentionally exclude directory, browser URL and platform/user-agent strings.
       const snapshot = await diagnosticCommand<DiagnosticStatus>("status");
       await navigator.clipboard.writeText(
-        `Wenyi Desktop ${snapshot.version}\nError ID: ${snapshot.lastErrorId ?? "none"}\n` +
+        `Wenyi Personal ${snapshot.version}\nError ID: ${snapshot.lastErrorId ?? "none"}\n` +
         `Log storage: ${snapshot.degraded ? "degraded" : "available"}\n` +
         `Dropped records: ${snapshot.dropped}\nDetailed logging: ${snapshot.detailSeconds > 0}`,
       );

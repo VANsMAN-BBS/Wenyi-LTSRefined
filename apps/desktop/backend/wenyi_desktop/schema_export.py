@@ -24,7 +24,7 @@ def build_schema() -> dict:
 
     # The routers only declare routes; every handler resolves its dependencies
     # at request time, so assembling them needs no workspace, token or store.
-    app = FastAPI(title="Wenyi Desktop API", version="0.0.0")
+    app = FastAPI(title="Wenyi Personal API", version="0.0.0")
     for module in (
         credentials,
         desktop_export,

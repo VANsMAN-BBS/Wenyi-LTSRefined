@@ -63,7 +63,7 @@ def parse_yaml(value: str) -> dict:
     if not isinstance(raw, dict):
         raise ValueError("Configuration must be a mapping")
     if "paths" in raw:
-        raise ValueError("Web storage paths are managed by the server")
+        raise ValueError("Storage paths are managed by Wenyi Personal")
     return raw
 
 

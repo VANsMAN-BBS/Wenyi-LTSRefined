@@ -179,8 +179,8 @@ pub fn close(app: &tauri::AppHandle, tray_available: bool) {
 }
 
 pub fn install(app: &tauri::AppHandle) -> tauri::Result<bool> {
-    let show = MenuItem::with_id(app, "show-wenyi", "Show Wenyi", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit-wenyi", "Quit Wenyi", true, Some("CmdOrCtrl+Q"))?;
+    let show = MenuItem::with_id(app, "show-wenyi", "Show Wenyi Personal", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit-wenyi", "Quit Wenyi Personal", true, Some("CmdOrCtrl+Q"))?;
     let diagnostics = MenuItem::with_id(
         app,
         "wenyi-diagnostics",
@@ -190,7 +190,7 @@ pub fn install(app: &tauri::AppHandle) -> tauri::Result<bool> {
     )?;
     let menu = Menu::with_items(app, &[&show, &diagnostics, &quit])?;
     // Always install the application menu and its keyboard quit accelerator.
-    let application = Submenu::with_items(app, "Wenyi", true, &[&show, &diagnostics, &quit])?;
+    let application = Submenu::with_items(app, "Wenyi Personal", true, &[&show, &diagnostics, &quit])?;
     let app_menu = Menu::with_items(app, &[&application])?;
     #[cfg(target_os = "macos")]
     {
@@ -231,7 +231,7 @@ pub fn install(app: &tauri::AppHandle) -> tauri::Result<bool> {
     });
     let result = (|| -> tauri::Result<()> {
         let mut tray = TrayIconBuilder::with_id("wenyi")
-            .tooltip("Wenyi")
+            .tooltip("Wenyi Personal")
             .menu(&menu)
             .show_menu_on_left_click(false)
             .on_tray_icon_event(|tray, event| {
@@ -265,7 +265,7 @@ pub fn install(app: &tauri::AppHandle) -> tauri::Result<bool> {
         Ok(())
     })();
     if result.is_err() {
-        eprintln!("The Wenyi tray is unavailable; closing will minimize the window.");
+        eprintln!("The Wenyi Personal tray is unavailable; closing will minimize the window.");
     }
     Ok(result.is_ok())
 }
@@ -294,9 +294,9 @@ mod tests {
         window.set_focus_on_map(false);
         let container = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let menu_bar = gtk::MenuBar::new();
-        let application = gtk::MenuItem::with_label("Wenyi");
+        let application = gtk::MenuItem::with_label("Wenyi Personal");
         let menu = gtk::Menu::new();
-        let quit = gtk::MenuItem::with_label("Quit Wenyi");
+        let quit = gtk::MenuItem::with_label("Quit Wenyi Personal");
         menu.append(&quit);
         application.set_submenu(Some(&menu));
         menu_bar.append(&application);

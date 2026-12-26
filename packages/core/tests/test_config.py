@@ -52,7 +52,7 @@ class TestConfigFileCreation(unittest.TestCase):
                 self.assertEqual(profile.options["reasoning_effort"], "high")
             self.assertFalse(hasattr(cfg.llm, "api_key"))
             generated = path.read_text(encoding="utf-8")
-            self.assertIn("# Wenyi Desktop configuration", generated)
+            self.assertIn("# Wenyi Personal configuration", generated)
             self.assertIn("  preset: deepseek", generated)
             self.assertIn("output:\n", generated)
             self.assertTrue(cfg.output.mono)
@@ -160,6 +160,34 @@ class TestConfigFileCreation(unittest.TestCase):
                 path.read_text(encoding="utf-8"),
                 "language:\n  source: en\n  target: zh\n",
             )
+
+    def test_removed_pdf_pipeline_fields_load_for_existing_configs(self):
+        cfg = Config.from_dict(
+            {
+                "llm": {"preset": "fake"},
+                "pipeline": {
+                    "review": False,
+                    "pdf_backend": "babeldoc",
+                    "babeldoc_bridge_url": "http://127.0.0.1:9999",
+                    "babeldoc_pages": "15",
+                    "babeldoc_timeout": 120,
+                },
+            }
+        )
+        self.assertFalse(cfg.pipeline.review)
+        self.assertTrue(cfg.pipeline.polish)
+        dumped = cfg.pipeline.model_dump()
+        for retired in (
+            "pdf_backend",
+            "babeldoc_bridge_url",
+            "babeldoc_pages",
+            "babeldoc_timeout",
+        ):
+            self.assertNotIn(retired, dumped)
+
+    def test_unknown_pipeline_fields_are_still_rejected(self):
+        with pytest.raises(ValidationError, match="unexpected_pipeline_knob"):
+            Config.from_dict({"pipeline": {"unexpected_pipeline_knob": True}})
 
     def test_partial_config_uses_yaml_pipeline_defaults(self):
         """Missing pipeline fields must match the generated YAML defaults."""

@@ -1,4 +1,4 @@
-# Using Wenyi Desktop
+# Using Wenyi Personal
 
 ## Create a project
 

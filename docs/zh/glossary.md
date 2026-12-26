@@ -1,6 +1,6 @@
 # 术语库
 
-Wenyi Desktop 将项目本地术语与共享术语库分开管理。
+Wenyi Personal 将项目本地术语与共享术语库分开管理。
 
 - 项目本地术语保存在项目 `state.sqlite3` 的术语表中，可在项目术语页面编辑。
 - 共享库保存在独立的 `glossary/catalog.sqlite3` 根库中。可创建、重命名、编辑、删除术语库，并以 JSON 或 CSV 导入/导出。一个项目可链接多个术语库，多个项目也可链接同一术语库。
@@ -9,4 +9,4 @@ Wenyi Desktop 将项目本地术语与共享术语库分开管理。
 - 运行中任务新抽取的术语保存在任务级 overlay 中，供后续批次与术语备注使用，而不修改原始固定项。
 - 删除项目会解除其术语库链接，但共享库及其词条保持不变。
 
-术语导出格式为 JSON 与 CSV。Anki 牌组导出不属于 Wenyi Desktop。
+术语导出格式为 JSON 与 CSV。Anki 牌组导出不属于 Wenyi Personal。

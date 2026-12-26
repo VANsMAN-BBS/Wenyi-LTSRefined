@@ -1,6 +1,6 @@
 # Contributing
 
-Wenyi Desktop targets Windows x64 and EPUB projects only. Contributions should preserve the
+Wenyi Personal targets Windows x64 and EPUB projects only. Contributions should preserve the
 existing data model, project locks, task glossary pins, Review/Autofix safety and slim API
 contracts.
 

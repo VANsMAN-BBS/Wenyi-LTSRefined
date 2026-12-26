@@ -333,6 +333,10 @@ def build() -> None:
             "tiktoken_ext",
             "--collect-submodules",
             "keyring.backends",
+            # keyring's Windows backend loads win32ctypes through its meta-path
+            # redirector; collect both concrete backends for the frozen sidecar.
+            "--collect-submodules",
+            "win32ctypes",
             "--add-data",
             f"{cache}{os.pathsep}tiktoken_cache",
             *(argument for module in EXCLUDED_MODULES for argument in ("--exclude-module", module)),

@@ -26,11 +26,16 @@ class LLMClient(ABC):
         """Initialize independent usage accounting and an optional event sink for the provider."""
         self.usage = UsageTracker()
         self._event_sink: EventSink | None = None
+        self._trace_context: dict[str, str] = {}
         self._event_sink_lock = threading.Lock()
         self._event_listeners: dict[object, EventSink] = {}
         self._event_observer: ContextVar[EventSink | None] = ContextVar(
             "llm_event_observer", default=None
         )
+
+    def set_trace_context(self, **data: str) -> None:
+        """Attach non-sensitive task identity (project/run/kind) to provider trace events."""
+        self._trace_context = {str(key): str(value) for key, value in data.items() if value}
 
     def set_event_sink(self, sink: EventSink | None) -> None:
         """Bind the run event sink so the pipeline can append retry events to the book log."""
@@ -108,6 +113,14 @@ class LLMClient(ABC):
 
     def cancel(self) -> None:
         """Stop waiting and future requests when supported by the client."""
+
+    def close(self) -> None:
+        """Release local client resources; deterministic clients have none."""
+
+    @contextmanager
+    def task_scope(self, category: str):
+        """Reserve a cross-process task slot when the client supports scheduling."""
+        yield
 
     @contextmanager
     def interrupt_scope(self):

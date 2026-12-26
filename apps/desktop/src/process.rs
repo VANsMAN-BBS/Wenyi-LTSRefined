@@ -62,7 +62,7 @@ impl Failure {
                 "The local engine timed out during startup. Export a diagnostic report."
             }
             Self::Startup(StartupFailure::VersionMismatch) => {
-                "This Wenyi Desktop app and its local engine are from different builds. \
+                "This Wenyi Personal app and its local engine are from different builds. \
                  Install matching desktop components and reopen Wenyi."
             }
             Self::Startup(StartupFailure::LegacyCatalog) => {

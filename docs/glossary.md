@@ -1,6 +1,6 @@
 # Glossary libraries
 
-Wenyi Desktop separates project-local terms from shared glossary libraries.
+Wenyi Personal separates project-local terms from shared glossary libraries.
 
 - A project's local terms are stored in its `state.sqlite3` glossary table and edited from the
   project Glossary page.
@@ -16,4 +16,4 @@ Wenyi Desktop separates project-local terms from shared glossary libraries.
   glossary notes can use them without modifying the original pin.
 - Deleting a project unlinks its libraries but leaves shared libraries and their terms intact.
 
-Glossary export formats are JSON and CSV. Anki deck export is not part of Wenyi Desktop.
+Glossary export formats are JSON and CSV. Anki deck export is not part of Wenyi Personal.

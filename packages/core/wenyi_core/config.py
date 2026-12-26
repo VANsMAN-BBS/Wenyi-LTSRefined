@@ -47,7 +47,7 @@ def parse_config_yaml(text: str) -> Any:
 
 
 _DEFAULT_CONFIG_YAML = """\
-# Wenyi Desktop configuration (multilingual EPUB translation)
+# Wenyi Personal configuration (multilingual EPUB translation)
 # Configure model providers, workflow stages and output here; no code changes are needed.
 
 language:
@@ -62,6 +62,39 @@ llm:
   # Budget and quota estimates divide prompt bytes by 2.0 by default; set
   # budget.token_estimate_divisor to 1.0 to keep the previous byte estimate.
   # Inspect effective settings in the Desktop Models view.
+  # Global request guarantees; optional providers.<id>.policy overrides individual fields.
+  request_policy:
+    streaming:
+      enabled: false # Prefer SSE streaming when supported; false keeps non-streaming
+      fallback_to_non_stream: true # Retry once without streaming when rejected or ignored
+    timeouts: # All values in seconds; layered limits cannot exceed total_request_seconds
+      connect_seconds: 20
+      first_byte_seconds: 600
+      first_token_seconds: 300
+      stream_idle_seconds: 180
+      total_request_seconds: 600
+      task_seconds: 3600
+    concurrency: # Task slots and HTTP request permits (distinct controls)
+      translation_tasks: 4
+      review_tasks: 2
+      autofix_tasks: 1
+      project_requests: 4
+      global_requests: 8
+      provider_requests: 4
+      model_requests: null # Optional extra per-model permit cap
+    retry: # Bounded retries; authentication and context-limit errors are never retried
+      max_retries: 4
+      backoff_enabled: true
+      initial_backoff_seconds: 1
+      backoff_multiplier: 2
+      max_backoff_seconds: 30
+      jitter: true
+      respect_retry_after: true
+      retry_connection_errors: true
+      retry_timeout_errors: true
+      retry_rate_limits: true
+      retry_server_errors: true
+      retry_empty_responses: true
 
 # ── Segmentation ─────────────────────────────────────────────────────────────────
 segment:
@@ -129,6 +162,21 @@ class PipelineConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     translation_mode: Literal["standard", "three_draft_synthesis"] = "standard"
+
+    @model_validator(mode="before")
+    @classmethod
+    def retire_removed_pdf_fields(cls, raw: Any) -> Any:
+        # Stage 11 removed the PDF/BabelDOC pipeline; existing configurations
+        # from earlier Wenyi builds may still carry these EPUB-inert keys.
+        removed = {
+            "pdf_backend",
+            "babeldoc_bridge_url",
+            "babeldoc_pages",
+            "babeldoc_timeout",
+        }
+        if isinstance(raw, dict) and removed.intersection(raw):
+            return {key: value for key, value in raw.items() if key not in removed}
+        return raw
 
     @model_validator(mode="after")
     def validate_translation_mode(self) -> PipelineConfig:

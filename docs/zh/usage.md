@@ -1,4 +1,4 @@
-# 使用 Wenyi Desktop
+# 使用 Wenyi Personal
 
 ## 创建项目
 

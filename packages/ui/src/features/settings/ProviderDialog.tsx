@@ -162,8 +162,9 @@ export function ProviderDialog({ initial, capabilities, returnFocus, onClose, on
           <SettingsRow label={t("providerSettings.apiProvider")} htmlFor={`provider-${id}`}
             control={<Select id={`provider-${id}`} className={SETTINGS_CONTROL_CLASSNAME}
               value={String(provider.kind)} onValueChange={kind => {
-              setProvider(({ timeout, max_retries, max_concurrency, quota_group }) => ({
-                kind, base_url: null, api_key_env: null, timeout, max_retries, max_concurrency, quota_group,
+              setProvider(({ timeout, max_retries, max_concurrency, quota_group, stream, policy }) => ({
+                kind, base_url: null, api_key_env: null, timeout, max_retries, max_concurrency,
+                quota_group, stream, policy,
               }));
               setRows(current => current.map(row => row.provider !== id
                 ? row : { ...row, params: { ...row.params, options: {} } }));

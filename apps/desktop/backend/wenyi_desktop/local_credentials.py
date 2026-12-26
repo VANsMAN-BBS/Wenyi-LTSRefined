@@ -19,13 +19,14 @@ from wenyi_core.config import Config
 from wenyi_core.llm.configuration import ProviderConfig
 from wenyi_core.llm.registry import provider_spec
 from wenyi_core.llm.router import RoutedLLMClient
+from wenyi_core.llm.scheduler import SharedRequestScheduler
 
 from . import catalog, paths
 from .diagnostic_client import DesktopLLMClient
 
 log = logging.getLogger(__name__)
 
-SERVICE = "org.wenyi.desktop"
+SERVICE = "org.wenyi.personal"
 
 
 class CredentialUnavailable(RuntimeError):
@@ -305,6 +306,12 @@ def credential_store() -> CredentialStore:
 
 def build_local_client(config: Config, store: CredentialStore | None = None) -> RoutedLLMClient:
     """Freeze credentials now, before validation or execution starts."""
+    active_store = store or credential_store()
+    scheduler = SharedRequestScheduler(
+        active_store.database.with_name("provider_scheduler.sqlite3")
+    )
     return DesktopLLMClient(
-        config.llm, credentials=(store or credential_store()).snapshot(config.llm.providers)
+        config.llm,
+        credentials=active_store.snapshot(config.llm.providers),
+        scheduler=scheduler,
     )

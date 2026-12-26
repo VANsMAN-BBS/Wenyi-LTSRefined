@@ -7,16 +7,18 @@ binary and NSIS installer:
 pnpm desktop:build --bundles nsis
 ```
 
-`scripts/dev/desktop.mjs` resolves the version from Git/hatch-vcs, builds the frontend, runs
+`scripts/dev/desktop.mjs` resolves the tag/hatch-vcs version, builds the frontend, runs
 `scripts/dev/desktop_sidecar.py` in an isolated temporary `uv` environment, verifies the sidecar
-bundle and protocol smoke test, then invokes the Tauri CLI. Tauri caches NSIS under
-`target/.tauri` because `apps/desktop/tauri.bundle.conf.json` enables `useLocalToolsDir`.
+bundle and protocol smoke test, then invokes the Tauri CLI. Installer builds refuse a dirty
+working tree or a commit without an exact tag so one version identity cannot map to different
+sources. Tauri caches NSIS under `target/.tauri` because `apps/desktop/tauri.bundle.conf.json`
+enables `useLocalToolsDir`.
 
 Output:
 
 ```text
 target/release/wenyi-desktop.exe
-target/release/bundle/nsis/Wenyi Desktop_<version>_x64-setup.exe
+target/release/bundle/nsis/Wenyi Personal_<version>_x64-setup.exe
 apps/desktop/sidecar/wenyi-engine/   (staged sidecar resources; build output)
 ```
 

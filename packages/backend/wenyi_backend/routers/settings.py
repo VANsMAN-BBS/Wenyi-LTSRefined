@@ -49,7 +49,10 @@ def response(value: GlobalSettings) -> dict:
 
 @router.get("", response_model=GlobalConfigOut)
 def get_settings() -> dict:
-    return response(load_settings())
+    try:
+        return response(load_settings())
+    except (ValueError, yaml.YAMLError) as error:
+        raise ApiError(INVALID_CONFIGURATION, 422, str(error)) from error
 
 
 @router.get("/defaults", response_model=GlobalConfigOut)

@@ -7,10 +7,6 @@
 //! platform sink. Platform selection is the only source of support information;
 //! permission prompts and native event-loop requirements stay outside policy.
 
-#[cfg(target_os = "linux")]
-mod linux;
-#[cfg(target_os = "macos")]
-mod macos;
 #[cfg(windows)]
 mod windows;
 
@@ -34,7 +30,7 @@ use crate::diagnostics::{Diagnostics, Event, Source};
 use crate::ipc_error::codes;
 
 /// Stable application identity, independent of the platform's registration scheme.
-pub const APP_ID: &str = "org.wenyi.desktop";
+pub const APP_ID: &str = "org.wenyi.personal";
 const QUEUE: usize = 32;
 const MAX_NOTICE: usize = 2048;
 const DEDUPE: Duration = Duration::from_secs(600);
@@ -251,44 +247,8 @@ impl Sink for NullSink {
     fn shutdown(&mut self) {}
 }
 
-#[cfg(windows)]
 fn platform_sink(app: &tauri::AppHandle, workspace: &Path) -> Option<Box<dyn Sink>> {
     Some(Box::new(windows::WindowsSink::new(app.clone(), workspace)))
-}
-
-#[cfg(target_os = "linux")]
-fn platform_sink(app: &tauri::AppHandle, _workspace: &Path) -> Option<Box<dyn Sink>> {
-    Some(Box::new(linux::LinuxSink::new(app.clone())))
-}
-
-#[cfg(target_os = "macos")]
-fn platform_sink(app: &tauri::AppHandle, _workspace: &Path) -> Option<Box<dyn Sink>> {
-    Some(Box::new(macos::MacosSink::new(app.clone())))
-}
-
-#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
-fn platform_sink(_app: &tauri::AppHandle, _workspace: &Path) -> Option<Box<dyn Sink>> {
-    None
-}
-
-#[cfg(any(target_os = "linux", target_os = "macos"))]
-fn request_attention(app: &tauri::AppHandle) {
-    use tauri::Manager;
-
-    let handle = app.clone();
-    let _ = app.run_on_main_thread(move || {
-        if !handle
-            .state::<Center>()
-            .preferences
-            .enabled
-            .load(Ordering::SeqCst)
-        {
-            return;
-        }
-        if let Some(window) = handle.get_webview_window("main") {
-            let _ = window.request_user_attention(Some(tauri::UserAttentionType::Informational));
-        }
-    });
 }
 
 /// One notification center per process: policy, dedupe, rate limit and delivery.
@@ -502,15 +462,8 @@ pub async fn desktop_notifications_permission(
         return Ok(Permission::Unavailable);
     }
     tauri::async_runtime::spawn_blocking(move || {
-        #[cfg(target_os = "macos")]
-        {
-            macos::permission(request)
-        }
-        #[cfg(not(target_os = "macos"))]
-        {
-            let _ = request;
-            Permission::NotRequired
-        }
+        let _ = request;
+        Permission::NotRequired
     })
     .await
     .map_err(|_| {
@@ -610,7 +563,7 @@ impl Policy {
         let title = notice
             .project_name
             .clone()
-            .unwrap_or_else(|| "Wenyi Desktop".to_string());
+            .unwrap_or_else(|| "Wenyi Personal".to_string());
         let body = match notice.kind {
             Kind::TaskFailed => {
                 let task = task_label(notice.task.unwrap_or(Task::Translation), chinese);
@@ -815,20 +768,12 @@ fn task_label(task: Task, chinese: bool) -> &'static str {
 }
 
 fn default_locale() -> String {
-    #[cfg(windows)]
+    if windows::user_locale()
+        .to_ascii_lowercase()
+        .starts_with("zh")
     {
-        if windows::user_locale()
-            .to_ascii_lowercase()
-            .starts_with("zh")
-        {
-            return "zh-CN".to_string();
-        }
+        return "zh-CN".to_string();
     }
-    #[cfg(target_os = "macos")]
-    {
-        return macos::user_locale();
-    }
-    #[cfg(not(target_os = "macos"))]
     "en".to_string()
 }
 

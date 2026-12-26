@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from .configuration import ProviderConfig
 from .credentials import validate_credential
 from .errors import describe_provider_failure
+from .policy import RequestPolicyConfig, resolve_request_policy
 from .registry import provider_spec
 
 DEFAULT_LIST_TIMEOUT = 20.0
@@ -51,9 +52,8 @@ def list_connection_models(
     if use_credential:
         validate_credential(credential)
     adapter_type = provider_spec(connection.kind).adapter_type()
-    probe = connection.model_copy(
-        update={"max_retries": 0, "timeout": min(timeout, connection.timeout)}
-    )
+    total_timeout = resolve_request_policy(RequestPolicyConfig(), connection).total_request_seconds
+    probe = connection.model_copy(update={"max_retries": 0, "timeout": min(timeout, total_timeout)})
     adapter = (
         adapter_type(probe, credentials=(credential,)) if use_credential else adapter_type(probe)
     )

@@ -1,13 +1,27 @@
 # Changelog
 
+## 1.12.0-beta.1 - 2026-12-26
+
+### Added
+
+- Unified global provider request policy in Settings → Advanced: layered connect/first-byte/first-token/stream-idle/total/task timeouts, task and HTTP request concurrency, bounded retries with backoff/jitter/Retry-After, optional per-provider overrides, and task-admission snapshots.
+- OpenAI-compatible SSE streaming with reasoning/visible token timing, single non-stream fallback, strict protocol/completion validation, and credential-free per-attempt request traces in the Event log.
+- Cross-process SQLite provider scheduler with monotonic fencing tokens, lease validation, heartbeat expiry handling and stale-holder rejection.
+
+### Fixed
+
+- Task timeouts now stop active streaming and non-streaming requests and prevent further requests.
+- Cancelled waits no longer consume request budget or quota slots; closing a client aborts in-flight requests without retry waits or late success.
+- Abnormal `finish_reason`, malformed SSE/JSON, timeout phase classification, and cancellation/retry boundaries are handled deterministically.
+- Windows-only cleanup: removed unused Linux/macOS notification modules and unused frontend form/zod dependencies; updated vulnerable runtime dependencies.
+- Release builds require a clean checkout with an exact tag, and Prerelease tags are published as GitHub Pre-releases without overwriting existing assets.
+
+### Changed
+
+- Finalize the Windows x64 EPUB-only Wenyi Personal product: no CLI, Web API, PostgreSQL/Redis, Docker, public SDK, non-EPUB standalone formats, Anki, automatic updates or automatic backups.
+- Preserve EPUB import/export, HTML/CSS/image/navigation fidelity, multi-provider routing, multi-project concurrency, Review/Autofix, glossary snapshots and SQLite/WAL crash recovery.
+- Use SQLite application catalog, per-project state databases and project writer locks with atomic checkpoints; isolate install/data roots from upstream Wenyi.
+
 ## Unreleased
 
-- Finalize the Windows x64 desktop-only product: remove CLI, Web API, PostgreSQL/Redis, Docker,
-  public SDK release workflows, non-EPUB standalone formats, Anki export, automatic updates and
-  automatic backups.
-- Keep EPUB import/export, HTML/CSS/image/font/navigation preservation, multi-provider model
-  routing, multi-project concurrency, Review/Autofix and independent shared glossary libraries.
-- Preserve task glossary pins on resume and keep task-extracted terms in a task-scoped overlay.
-- Use SQLite application catalog, per-project state databases and project OS writer locks with
-  crash recovery.
-- Build a bundled Python sidecar and NSIS installer from the repository Windows build entry point.
+- See `1.12.0-beta.1` above for the Stage 12–14 beta baseline.

@@ -198,9 +198,25 @@ def test_streaming_does_not_change_cache_identities():
 
     operations = ("translation.body", "review.scan")
     assert inference_snapshot(plain, operations) == inference_snapshot(streaming, operations)
-    # Some cache keys hash the whole configuration, so an unused setting must not appear in it.
+    # Some cache keys hash the whole configuration, so unused inherited settings stay absent.
     assert "stream" not in plain.model_dump(mode="json")["providers"]["proxy"]
+    assert "timeout" not in plain.model_dump(mode="json")["providers"]["proxy"]
+    # Without an explicit request_policy, legacy default false is normalized away for stability.
     assert "stream" not in config(stream=False).model_dump(mode="json")["providers"]["proxy"]
+    explicit_off = LLMConfig.model_validate(
+        {
+            **config(stream=True).model_dump(),
+            "providers": {
+                **config(stream=True).model_dump()["providers"],
+                "proxy": {
+                    **config(stream=True).model_dump()["providers"]["proxy"],
+                    "stream": False,
+                },
+            },
+            "request_policy": {"streaming": {"enabled": True}},
+        }
+    )
+    assert explicit_off.model_dump(mode="json")["providers"]["proxy"]["stream"] is False
     assert LLMConfig.model_validate(streaming.model_dump()).providers["proxy"].stream is True
 
 

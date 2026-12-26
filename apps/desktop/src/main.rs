@@ -208,7 +208,7 @@ impl tauri::Resource for instance::Instance {}
 fn notice(message: &str) {
     eprintln!("{message}");
     rfd::MessageDialog::new()
-        .set_title("Wenyi Desktop")
+        .set_title("Wenyi Personal")
         .set_description(message)
         .set_level(rfd::MessageLevel::Warning)
         .show();
@@ -263,7 +263,7 @@ fn main() {
             std::process::exit(uninstall::run(selection));
         }
         [flag] if flag == "--version" || flag == "-V" => {
-            println!("Wenyi Desktop {}", env!("WENYI_DESKTOP_VERSION"));
+            println!("Wenyi Personal {}", env!("WENYI_DESKTOP_VERSION"));
             return;
         }
         [flag] if flag == "--help" || flag == "-h" => {
@@ -418,7 +418,7 @@ fn main() {
             // minimum; the shared page reflows instead of resizing the window.
             // Restore lowers it only for work areas too small to hold it.
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-                .title("Wenyi")
+                .title("Wenyi Personal")
                 .inner_size(window_state::DEFAULT_WIDTH, window_state::DEFAULT_HEIGHT)
                 .min_inner_size(window_state::MIN_WIDTH, window_state::MIN_HEIGHT)
                 .visible(false)

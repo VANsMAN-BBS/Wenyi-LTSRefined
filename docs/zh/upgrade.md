@@ -1,8 +1,10 @@
 # 升级与卸载
 
+Wenyi Personal 使用独立的安装身份与默认数据根目录（`%LOCALAPPDATA%\WenyiPersonal\Desktop`）。已有的上游 Wenyi / Wenyi Desktop 安装或数据目录保持不变，且不会自动导入或迁移。
+
 ## 升级
 
-Wenyi Desktop 不提供自动更新服务。升级时请关闭应用并运行较新的 Windows x64 安装包。安装到同一程序文件夹会覆盖程序文件。
+Wenyi Personal 不提供自动更新服务。升级时请关闭应用并运行较新的 Windows x64 安装包。安装到同一程序文件夹会覆盖程序文件。
 
 用户数据保存在程序文件夹之外。手动升级或覆盖安装会保留所选数据目录及其 `catalog.sqlite3`、项目 `state.sqlite3`、共享术语库、日志与运行时文件。手动备份或迁移前，请复制数据目录以获得可恢复快照；Wenyi 不安排自动备份计划。
 

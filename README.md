@@ -1,6 +1,6 @@
-# Wenyi Desktop
+# Wenyi Personal
 
-Wenyi Desktop is a Windows x64 desktop application for translating and reviewing long-form EPUB
+Wenyi Personal is a Windows x64 desktop application for translating and reviewing long-form EPUB
 books. It runs locally with SQLite and a bundled Python engine, supports multiple model providers
 and routes, and keeps each book's translation state separate from the shared glossary catalog.
 
@@ -28,7 +28,7 @@ See [docs/installation.md](docs/installation.md) and [docs/upgrade.md](docs/upgr
 - Exports the edited translation as an EPUB, preserving the source package's HTML/CSS, images,
   fonts, navigation and annotation resources.
 
-Wenyi Desktop supports EPUB only. It does not include CLI, Web server, Docker, PostgreSQL/Redis,
+Wenyi Personal supports EPUB only. It does not include CLI, Web server, Docker, PostgreSQL/Redis,
 Anki export, standalone PDF/DOCX/FB2/TXT/Markdown/HTML processing, automatic updates or automatic
 database backups.
 
@@ -36,7 +36,7 @@ database backups.
 
 - [Installation](docs/installation.md)
 - [Upgrading and uninstalling](docs/upgrade.md)
-- [Using Wenyi Desktop](docs/usage.md)
+- [Using Wenyi Personal](docs/usage.md)
 - [Data directories and safety](docs/data-directory.md)
 - [Providers and models](docs/providers.md)
 - [Glossary libraries](docs/glossary.md)

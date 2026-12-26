@@ -35,6 +35,8 @@ function badgeFor(type: string) {
       label: tr("common.terms"),
     },
     assembled: { variant: "success", label: tr("common.export") },
+    llm_request_trace: { variant: "info", label: tr("events.providerRequest") },
+    llm_stream_fallback: { variant: "warning", label: tr("events.streamFallback") },
   };
 
   return (
@@ -85,6 +87,15 @@ function describe(e: EventOut): string {
       });
     case "run_initialized":
       return tr("events.projectInitializedChapters", { count: p.chapters });
+    case "llm_request_trace":
+      return tr("events.providerRequestSummary", {
+        operation: String(p.operation ?? ""),
+        outcome: String(p.outcome ?? ""),
+        duration: String(p.total_ms ?? "—"),
+        tokens: String(p.total_tokens ?? "—"),
+      });
+    case "llm_stream_fallback":
+      return tr("events.streamFallbackSummary", { provider: String(p.provider ?? "") });
     default:
       return e.type;
   }

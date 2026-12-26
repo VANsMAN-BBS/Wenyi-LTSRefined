@@ -16,7 +16,7 @@ def main() -> None:
     import msvcrt
     import winreg
 
-    product = "Wenyi Desktop"
+    product = "Wenyi Personal"
     key = rf"Software\Microsoft\Windows\CurrentVersion\Uninstall\{product}"
 
     def location(hive: int) -> Path | None:
@@ -57,17 +57,17 @@ def main() -> None:
 
     (setup,) = Path("target/release/bundle/nsis").resolve().glob("*-setup.exe")
     machine = Path(os.environ["ProgramFiles"]) / product
-    root = Path(os.environ["LOCALAPPDATA"]) / "Wenyi/Desktop"
+    root = Path(os.environ["LOCALAPPDATA"]) / "WenyiPersonal/Desktop"
     cu, lm = winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE
     if any((location(cu), location(lm), root.exists(), machine.exists())):
-        raise SystemExit("Refusing to use an existing Wenyi installation or workspace.")
+        raise SystemExit("Refusing to use an existing Wenyi Personal installation or workspace.")
 
     # Python's TemporaryDirectory applies a protected Windows ACL (SYSTEM,
     # Administrators and owner only). Its owner can be Administrators when
     # created here, so the same account's reduced token cannot write there.
     # Let setup create its target under the regular per-user temp folder.
     temp = Path(tempfile.gettempdir()).resolve()
-    user = temp / f"Wenyi Current User {uuid.uuid4().hex}"
+    user = temp / f"Wenyi Personal Current User {uuid.uuid4().hex}"
     run(setup, "/S", "/NS", f"/D={user}")
     assert location(cu) == user and location(lm) is None
     run(setup, "/AllUsers", "/S", "/NS")

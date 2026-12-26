@@ -206,6 +206,7 @@ def execute(
                         nonlocal client
                         client = value
                         live.bind_client(value)
+                        value.set_trace_context(project_id=pid, run_id=run_id or "", task_kind=kind)
                         value.set_event_sink(storage.log_event)
                         scope.enter_context(value.observe_events(dependencies.metrics.record_event))
                         if stop.is_set():

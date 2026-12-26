@@ -3,13 +3,21 @@
 from __future__ import annotations
 
 import os
+import time
 from math import ceil
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ..configuration import ProviderConfig
-from ..retrying import EmptyResponseError, InvalidCredentialError, TruncatedResponseError
+from ..policy import RequestPolicyConfig, resolve_request_policy
+from ..retrying import (
+    EmptyResponseError,
+    InvalidCredentialError,
+    ProviderTimeoutError,
+    TruncatedResponseError,
+    retry_reason,
+)
 from ..thinking import ThinkingControl
 from ..transport import Messages, ProviderAdapter, RequestContext, ResolvedModel
 from ..usage import UsageSample, make_usage_sample, read_usage_counter, read_usage_int
@@ -198,13 +206,13 @@ class GeminiClient(ProviderAdapter):
                     if self._credentials is not None
                     else get_api_key_from_env(self.cfg.api_key_env)[0]
                 )
+                policy = resolve_request_policy(RequestPolicyConfig(), self.cfg)
 
                 kwargs: dict[str, Any] = {
                     "api_key": api_key,
-                    # ProviderConfig.timeout is expressed in seconds; google-genai HttpOptions
-                    # expects milliseconds.
+                    # Policy timeouts are seconds; google-genai HttpOptions expects milliseconds.
                     "http_options": {
-                        "timeout": ceil(self.cfg.timeout * 1000),
+                        "timeout": ceil(policy.total_request_seconds * 1000),
                         "retry_options": {"attempts": 1},
                     },
                 }
@@ -278,11 +286,17 @@ class GeminiClient(ProviderAdapter):
         if model_config.options.extra_body:
             config_kwargs.update(model_config.options.extra_body)
 
-        response = client.models.generate_content(
-            model=model_config.model,
-            contents=contents,
-            config=config_kwargs,
-        )
+        started = time.monotonic()
+        try:
+            response = client.models.generate_content(
+                model=model_config.model,
+                contents=contents,
+                config=config_kwargs,
+            )
+        except Exception as error:
+            if retry_reason(error) == "timeout":
+                raise ProviderTimeoutError("total_request", time.monotonic() - started) from None
+            raise
 
         # Record usage.
         sample = extract_gemini_usage(

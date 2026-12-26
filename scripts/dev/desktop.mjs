@@ -92,6 +92,27 @@ if (identity.status !== 0) {
   process.exit(identity.status ?? 1);
 }
 const version = JSON.parse(identity.stdout);
+if (build) {
+  const status = spawnSync('git', ['status', '--porcelain', '--untracked-files=normal'], {
+    cwd: root,
+    env,
+    encoding: 'utf8',
+  });
+  if (status.error) throw status.error;
+  if (status.status !== 0 || status.stdout.trim()) {
+    console.error('Release build requires a clean working tree; commit or remove local changes first.');
+    process.exit(1);
+  }
+  const tag = spawnSync('git', ['describe', '--tags', '--exact-match', 'HEAD'], {
+    cwd: root,
+    env,
+    encoding: 'utf8',
+  });
+  if (tag.status !== 0 || !tag.stdout.trim()) {
+    console.error('Release build requires an exact version tag at HEAD so artifacts have a unique identity.');
+    process.exit(1);
+  }
+}
 env.WENYI_DESKTOP_VERSION = version.version;
 env.WENYI_BUILD_PYTHON_VERSION = version.python;
 const versionConfig = JSON.stringify({
@@ -100,7 +121,7 @@ const versionConfig = JSON.stringify({
 });
 env.TAURI_CONFIG = versionConfig;
 if (!build && !env.WENYI_DESKTOP_PYTHON) env.WENYI_DESKTOP_PYTHON = workspacePython(version.python);
-console.log(`Wenyi Desktop ${version.version} (Python ${version.python})`);
+console.log(`Wenyi Personal ${version.version} (Python ${version.python})`);
 run('pnpm', ['-C', 'apps/desktop/frontend', 'build']);
 if (build) {
   run('uv', ['run', '--no-project', 'python', 'scripts/dev/desktop_sidecar.py']);

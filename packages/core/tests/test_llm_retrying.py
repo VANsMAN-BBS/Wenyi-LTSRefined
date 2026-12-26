@@ -224,12 +224,15 @@ def test_openai_sdk_retry_is_disabled():
         assert isinstance(adapter, DeepSeekClient)
         adapter._ensure_client()
 
-    openai_type.assert_called_once_with(
-        api_key="secret",
-        base_url="https://example.invalid/v1",
-        timeout=1,
-        max_retries=0,
-    )
+    assert openai_type.call_count == 1
+    kwargs = openai_type.call_args.kwargs
+    assert kwargs["api_key"] == "secret"
+    assert kwargs["base_url"] == "https://example.invalid/v1"
+    assert kwargs["timeout"] == 1
+    assert kwargs["max_retries"] == 0
+    from wenyi_core.llm.tracing import TracingHttpxClient
+
+    assert isinstance(kwargs["http_client"], TracingHttpxClient)
 
 
 @pytest.mark.parametrize("timeout", [600, 45])

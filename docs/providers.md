@@ -1,6 +1,6 @@
 # Providers and models
 
-Wenyi Desktop keeps model providers, connections, models and per-operation routes configurable in
+Wenyi Personal keeps model providers, connections, models and per-operation routes configurable in
 **Settings → Providers** and **Settings → Models**. Supported registered provider kinds are
 DeepSeek, OpenAI, OpenRouter, OpenCode Go, OpenAI-compatible, OrcaRouter, Ollama, vLLM, Gemini and
 Fake (offline tests).
@@ -19,5 +19,12 @@ Each operation has a primary model and optional fallback models. Retries are cen
 provider layer; SDK-level retries are disabled to avoid nested retry loops. Token and request
 usage is recorded per project and operation.
 
-Provider credentials and advanced connection settings remain local to the machine. Wenyi Desktop
+Layered timeouts, retry/backoff, optional SSE streaming, task/request concurrency permits and
+provider request tracing are controlled by the global **Settings → Advanced → Request &
+concurrency policy** (see `llm.request_policy` in the configuration reference). Provider-level
+overrides remain optional. A task snapshot freezes its effective policy at admission, and
+request diagnostics are visible in the project Event log without storing prompts, credentials or
+authorization headers.
+
+Provider credentials and advanced connection settings remain local to the machine. Wenyi Personal
 does not include a Web server or server-side credential service.

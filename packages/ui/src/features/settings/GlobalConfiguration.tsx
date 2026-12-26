@@ -14,6 +14,7 @@ import { cn } from "../../lib/utils";
 import { ModelSelection } from "./ModelSelection";
 import { ExportSettings } from "./ExportSettings";
 import { ProviderSettings } from "./ProviderSettings";
+import { RequestPolicySettings } from "./RequestPolicySettings";
 import { SettingsGroup, SettingsSection } from "./SettingsSection";
 import { WorkflowSettings, workflowField } from "./WorkflowSettings";
 import { renameSelections } from "./registryEdits";
@@ -139,6 +140,16 @@ export function GlobalConfiguration({ section }: { section: SettingsSectionId })
         </div>
         <div hidden={section !== "advanced"}>
           <SettingsSection id="advanced-yaml" title={t("settings.sectionAdvanced")} grouped>
+            <SettingsGroup title={t("settings.requestPolicy.sectionTitle")}>
+              <RequestPolicySettings
+                policy={llm.request_policy}
+                providers={object(llm.providers)}
+                disabled={disabled}
+                onChange={(requestPolicy) =>
+                  changeLlm({ ...llm, request_policy: requestPolicy })
+                }
+              />
+            </SettingsGroup>
             <SettingsGroup title={t("settings.advancedYamlConfiguration")}>
               <div className={cn(cardSurface, "p-4")}>
                 <ConfigurationYaml editor={editor} disabled={readOnly} />

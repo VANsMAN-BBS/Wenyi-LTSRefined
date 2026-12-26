@@ -1153,7 +1153,7 @@ impl Diagnostics {
         });
         sources.insert("system.json", serde_json::to_vec_pretty(&system).unwrap());
         let report = format!(
-            "# Wenyi Desktop diagnostic report\n\nVersion: {}\nPlatform: {} / {}\n\
+            "# Wenyi Personal diagnostic report\n\nVersion: {}\nPlatform: {} / {}\n\
             Capture: {:?}\nCollection completeness: {}\n\n\
             Complete collection does not imply complete error coverage or an identified root cause.\n\
             Engine exit codes/signals are in logs/native.jsonl; forced cleanup is not the original failure.\n\n\

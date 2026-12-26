@@ -68,7 +68,7 @@ test("Chinese permission guidance uses the installed application's name", async 
   await page.goto("/");
   const dialog = page.getByRole("dialog", { name: "桌面状态通知" });
   await dialog.getByRole("button", { name: "允许通知" }).click();
-  await expect(dialog.getByRole("status")).toContainText("Wenyi Desktop");
+  await expect(dialog.getByRole("status")).toContainText("Wenyi Personal");
 });
 
 test("permission errors allow retry without exposing native errors", async ({ page }) => {

@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import logging
+import random
 import ssl
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
-from typing import Any, ClassVar, Final
+from typing import TYPE_CHECKING, Any, ClassVar, Final
 
 import httpx
 import httpx2
@@ -23,6 +24,9 @@ from tenacity import (
 
 from ..errors import WenyiError
 from .limits import CANCEL_MESSAGE, RequestCancelled, RequestStopped
+
+if TYPE_CHECKING:
+    from .policy import RetryPolicyConfig
 
 _LOGGER = logging.getLogger(__name__)
 _RETRYABLE_STATUS_CODES = {408, 409, 429}
@@ -83,6 +87,23 @@ class TruncatedResponseError(WenyiError, RuntimeError):
     retryable: ClassVar[bool] = False
 
 
+class ProviderTimeoutError(TimeoutError):
+    """A layered timeout fired at one distinct request phase."""
+
+    def __init__(self, phase: str, waited_seconds: float, *, bytes_received: int = 0) -> None:
+        self.phase = phase
+        self.waited_seconds = waited_seconds
+        self.bytes_received = bytes_received
+        super().__init__(f"Provider request timed out during {phase}")
+
+
+class ProviderProtocolError(WenyiError, RuntimeError):
+    """The provider response violated the expected wire protocol."""
+
+    code: ClassVar[str] = "llm_protocol_error"
+    retryable: ClassVar[bool] = False
+
+
 class ProviderRequestError(WenyiError, RuntimeError):
     """A credential-scoped failure containing only stable, safe classifications."""
 
@@ -97,14 +118,29 @@ class ProviderRequestError(WenyiError, RuntimeError):
         status_code: int | None,
         reason: str | None,
         resumable: bool,
+        error_class: str | None = None,
+        timeout_phase: str | None = None,
+        waited_seconds: float | None = None,
+        bytes_received: int | None = None,
     ):
         self.status_code = status_code
         self.reason = reason
         self.resumable = resumable
-        super().__init__(
+        self.error_class = error_class
+        self.timeout_phase = timeout_phase
+        self.waited_seconds = waited_seconds
+        self.bytes_received = bytes_received
+        message = (
             f"Model request failed: provider={provider} operation={operation} "
             f"error_type={error_type} status={status_code or 'unknown'}"
         )
+        if timeout_phase:
+            message += f" phase={timeout_phase}"
+        if waited_seconds is not None:
+            message += f" waited_seconds={waited_seconds:.3f}"
+        if bytes_received is not None:
+            message += f" bytes_received={bytes_received}"
+        super().__init__(message)
 
 
 class _SafeTruncatedResponseError(ProviderRequestError, TruncatedResponseError):
@@ -113,8 +149,13 @@ class _SafeTruncatedResponseError(ProviderRequestError, TruncatedResponseError):
 
 def safe_provider_error(error: Exception, *, provider: str, operation: str) -> ProviderRequestError:
     """Classify before discarding the SDK exception, its request and its cause chain."""
+    from .errors import describe_provider_failure
+
     reason = retry_reason(error)
-    truncated = any(isinstance(item, TruncatedResponseError) for item in _exception_chain(error))
+    failure = describe_provider_failure(error)
+    chain = list(_exception_chain(error))
+    truncated = any(isinstance(item, TruncatedResponseError) for item in chain)
+    timeout = next((item for item in chain if isinstance(item, ProviderTimeoutError)), None)
     error_class = _SafeTruncatedResponseError if truncated else ProviderRequestError
     status = error_status_code(error)
     return error_class(
@@ -126,6 +167,10 @@ def safe_provider_error(error: Exception, *, provider: str, operation: str) -> P
         status_code=status,
         reason=reason,
         resumable=is_resumable_provider_interrupt(error),
+        error_class=failure.error_class,
+        timeout_phase=timeout.phase if timeout is not None else failure.timeout_phase,
+        waited_seconds=timeout.waited_seconds if timeout is not None else None,
+        bytes_received=timeout.bytes_received if timeout is not None else None,
     )
 
 
@@ -210,7 +255,32 @@ def _retry_override(error: Any) -> bool | None:
     return None
 
 
-def retry_reason(error: Any, *, operation: str | None = None) -> str | None:
+def _policy_allows(error: Any, reason: str | None, policy: RetryPolicyConfig | None) -> bool:
+    if reason is None or policy is None:
+        return reason is not None
+    if reason == "connection":
+        return policy.retry_connection_errors
+    if reason == "timeout":
+        return policy.retry_timeout_errors
+    if reason == "empty_response":
+        return policy.retry_empty_responses
+    if reason == "http_429":
+        return policy.retry_rate_limits
+    if reason in {"http_500", "http_502", "http_503", "http_504", "server_requested_retry"}:
+        return policy.retry_server_errors
+    if reason.startswith("http_5"):
+        return policy.retry_server_errors
+    if reason in {"http_408", "http_409"}:
+        return policy.retry_server_errors
+    return True
+
+
+def retry_reason(
+    error: Any,
+    *,
+    operation: str | None = None,
+    policy: RetryPolicyConfig | None = None,
+) -> str | None:
     """Return a stable transient-error reason, or None for permanent failures.
     Respect x-should-retry and retry 408/409/429/5xx. Without a status code, accept only
     explicit network, remote-protocol or timeout errors. Fail immediately for malformed
@@ -219,41 +289,52 @@ def retry_reason(error: Any, *, operation: str | None = None) -> str | None:
     """
     if isinstance(error, ProviderRequestError):
         if isinstance(error, TruncatedResponseError):
-            return (
+            reason = (
                 "truncated_response" if operation in {"synopsis.chapter", "synopsis.book"} else None
             )
-        return error.reason
+        else:
+            reason = error.reason
+        return reason if _policy_allows(error, reason, policy) else None
     override = _retry_override(error)
     if override is not None:
-        return "server_requested_retry" if override else None
+        reason = "server_requested_retry" if override else None
+        return reason if _policy_allows(error, reason, policy) else None
 
     status_code = error_status_code(error)
     if status_code is not None:
-        if status_code in _RETRYABLE_STATUS_CODES or status_code >= 500:
-            return f"http_{status_code}"
-        return None
+        reason = (
+            f"http_{status_code}"
+            if status_code in _RETRYABLE_STATUS_CODES or status_code >= 500
+            else None
+        )
+        return reason if _policy_allows(error, reason, policy) else None
 
     chain = list(_exception_chain(error))
     if any(isinstance(item, TruncatedResponseError) for item in chain):
         # Translation owns alignment recovery; only summary operations retry this stop here.
-        return "truncated_response" if operation in {"synopsis.chapter", "synopsis.book"} else None
+        reason = (
+            "truncated_response" if operation in {"synopsis.chapter", "synopsis.book"} else None
+        )
+        return reason if _policy_allows(error, reason, policy) else None
     if any(isinstance(item, EmptyResponseError) for item in chain):
-        return "empty_response"
+        return "empty_response" if _policy_allows(error, "empty_response", policy) else None
 
     if any(isinstance(item, _PERMANENT_TRANSPORT_ERRORS) for item in chain):
         return None
 
     for item in chain:
         if isinstance(item, _TIMEOUT_ERRORS) or is_sdk_timeout_error(item):
-            return "timeout"
+            return "timeout" if _policy_allows(error, "timeout", policy) else None
         if is_connection_error(item) or isinstance(item, _CONNECTION_ERRORS):
-            return "connection"
+            return "connection" if _policy_allows(error, "connection", policy) else None
     return None
 
 
-def is_retryable_provider_error(error: Any, *, operation: str | None = None) -> bool:
+def is_retryable_provider_error(
+    error: Any, *, operation: str | None = None, policy: RetryPolicyConfig | None = None
+) -> bool:
     """Determine whether a provider exception qualifies for automatic retry."""
-    return retry_reason(error, operation=operation) is not None
+    return retry_reason(error, operation=operation, policy=policy) is not None
 
 
 def is_resumable_provider_interrupt(error: Any) -> bool:
@@ -275,8 +356,10 @@ def is_resumable_provider_interrupt(error: Any) -> bool:
     return "insufficient balance" in message or "insufficient_quota" in message
 
 
-def _retry_after_seconds(error: Any) -> float | None:
+def _retry_after_seconds(error: Any, *, respect: bool = True) -> float | None:
     """Parse Retry-After/retry-after-ms and cap the wait at a safe upper bound."""
+    if not respect:
+        return None
     milliseconds = _header(error, "retry-after-ms")
     if milliseconds:
         try:
@@ -300,13 +383,27 @@ def _retry_after_seconds(error: Any) -> float | None:
     return min(_MAX_WAIT_SECONDS, max(0.0, seconds))
 
 
-def wait_for_provider_retry(retry_state: RetryCallState) -> float:
-    """Prefer server retry headers; otherwise use exponential backoff with jitter."""
+def wait_for_provider_retry(
+    retry_state: RetryCallState, *, policy: RetryPolicyConfig | None = None
+) -> float:
+    """Prefer server retry headers when allowed; otherwise apply bounded jittered backoff."""
     error = retry_state.outcome.exception() if retry_state.outcome else None
-    server_wait = _retry_after_seconds(error)
+    if policy is None:
+        server_wait = _retry_after_seconds(error)
+        if server_wait is not None:
+            return server_wait
+        return float(_FALLBACK_WAIT(retry_state))
+    server_wait = _retry_after_seconds(error, respect=policy.respect_retry_after)
     if server_wait is not None:
         return server_wait
-    return float(_FALLBACK_WAIT(retry_state))
+    if not policy.backoff_enabled:
+        return 0.0
+    exponent = max(0, int(retry_state.attempt_number) - 1)
+    delay = policy.initial_backoff_seconds * (policy.backoff_multiplier**exponent)
+    delay = min(policy.max_backoff_seconds, delay)
+    if policy.jitter and delay > 0:
+        return random.uniform(0.0, delay)
+    return max(0.0, delay)
 
 
 def _request_id(error: Any) -> str | None:
@@ -328,11 +425,13 @@ class RetryReporter:
     max_attempts: int
     emit: Callable[..., None]
     redact: Callable[[str], str] | None = None
+    retry_policy: RetryPolicyConfig | None = None
 
     def _error_fields(self, error: Any) -> dict[str, Any]:
         """Build safe error fields excluding request bodies, response bodies and credentials."""
         fields = {
-            "reason": retry_reason(error, operation=self.stage) or "not_retryable",
+            "reason": retry_reason(error, operation=self.stage, policy=self.retry_policy)
+            or "not_retryable",
             "error_type": type(error).__name__,
             "status_code": error_status_code(error),
             "request_id": _request_id(error),
@@ -351,6 +450,16 @@ class RetryReporter:
         error = retry_state.outcome.exception() if retry_state.outcome else None
         wait_seconds = float(retry_state.next_action.sleep if retry_state.next_action else 0.0)
         fields = self._error_fields(error)
+        respect = self.retry_policy.respect_retry_after if self.retry_policy is not None else True
+        server_wait = _retry_after_seconds(error, respect=respect)
+        if server_wait is not None:
+            wait_source = "server"
+        elif self.retry_policy is not None and not self.retry_policy.backoff_enabled:
+            wait_source = "disabled"
+        elif self.retry_policy is not None and self.retry_policy.jitter:
+            wait_source = "exponential_jitter"
+        else:
+            wait_source = "exponential"
         payload = {
             "provider": self.provider,
             "profile": self.profile,
@@ -359,9 +468,7 @@ class RetryReporter:
             "next_attempt": retry_state.attempt_number + 1,
             "max_attempts": self.max_attempts,
             "wait_seconds": round(wait_seconds, 3),
-            "wait_source": (
-                "server" if _retry_after_seconds(error) is not None else "exponential_jitter"
-            ),
+            "wait_source": wait_source,
             **fields,
         }
         self.emit("llm_retry_wait", **payload)
@@ -411,8 +518,23 @@ def provider_retry(
     *,
     sleep: Callable[[float], None] | None = None,
     should_cancel: Callable[[], bool] | None = None,
+    stop_error: Callable[[], BaseException | None] | None = None,
+    retry_policy: RetryPolicyConfig | None = None,
 ):
     """Build the selective retry decorator shared by remote providers."""
+    if retry_policy is not None and reporter.retry_policy is None:
+        reporter = RetryReporter(
+            provider=reporter.provider,
+            profile=reporter.profile,
+            stage=reporter.stage,
+            max_attempts=reporter.max_attempts,
+            emit=reporter.emit,
+            redact=reporter.redact,
+            retry_policy=retry_policy,
+        )
+
+    def wait(retry_state: RetryCallState) -> float:
+        return wait_for_provider_retry(retry_state, policy=retry_policy)
 
     def exhausted(retry_state: RetryCallState):
         """Record exhaustion at the stop condition and re-raise the last original exception."""
@@ -454,16 +576,38 @@ def provider_retry(
         retry_kwargs: dict[str, Any] = {}
         if retrying_sleep is not None:
             retry_kwargs["sleep"] = retrying_sleep
-        return retry(
+
+        def retry_filter(error) -> bool:
+            # Cancellation/lease loss is not a transient provider failure: do not emit
+            # retry waits or start another attempt after the caller stopped the request.
+            if should_cancel is not None and should_cancel():
+                return False
+            return is_retryable_provider_error(error, operation=reporter.stage, policy=retry_policy)
+
+        retrying_call = retry(
             stop=stop_after_attempt(max(1, max_retries + 1)),
-            wait=wait_for_provider_retry,
-            retry=retry_if_exception(
-                lambda error: is_retryable_provider_error(error, operation=reporter.stage)
-            ),
+            wait=wait,
+            retry=retry_if_exception(retry_filter),
             before_sleep=reporter.before_sleep,
             retry_error_callback=exhausted,
             **retry_kwargs,
         )(wrapped)
+        if should_cancel is None:
+            return retrying_call
+        cancel_check: Final[Callable[[], bool]] = should_cancel
+
+        def cancellable_call(*args, **kwargs):
+            try:
+                return retrying_call(*args, **kwargs)
+            except BaseException:
+                if cancel_check():
+                    stop = stop_error() if stop_error is not None else None
+                    if stop is not None:
+                        raise stop from None
+                    raise RequestCancelled(CANCEL_MESSAGE) from None
+                raise
+
+        return cancellable_call
 
     return decorate
 
@@ -471,7 +615,9 @@ def provider_retry(
 __all__ = [
     "EmptyResponseError",
     "InterruptedStreamError",
+    "ProviderProtocolError",
     "ProviderRequestError",
+    "ProviderTimeoutError",
     "RetryReporter",
     "TruncatedResponseError",
     "error_status_code",

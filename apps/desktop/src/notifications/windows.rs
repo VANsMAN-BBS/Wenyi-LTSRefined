@@ -56,7 +56,7 @@ fn register_aumid() {
     let Some(key) = open_identity_key() else {
         return;
     };
-    write_string(key, "DisplayName", "Wenyi Desktop");
+    write_string(key, "DisplayName", "Wenyi Personal");
     if let Ok(executable) = std::env::current_exe() {
         if let Some(path) = executable.to_str() {
             write_string(key, "IconUri", path);

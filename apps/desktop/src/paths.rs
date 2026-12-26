@@ -31,9 +31,9 @@ pub fn workspace(explicit: Option<PathBuf>) -> Result<PathBuf, Error> {
 
 pub fn default_workspace() -> Result<PathBuf, Error> {
     let product = if cfg!(any(windows, target_os = "macos")) {
-        "Wenyi"
+        "WenyiPersonal"
     } else {
-        "wenyi"
+        "wenyipersonal"
     };
     Ok(data_base()?.join(product).join("Desktop"))
 }
@@ -206,7 +206,9 @@ mod tests {
         let root = default_workspace().unwrap();
         assert_eq!(root.file_name().unwrap(), "Desktop");
         assert!(root.is_absolute());
-        assert_ne!(root.file_name().unwrap(), "Wenyi Desktop");
+        assert_eq!(root.parent().unwrap().file_name().unwrap(), "WenyiPersonal");
+        assert_ne!(root.parent().unwrap().file_name().unwrap(), "Wenyi");
+        assert_ne!(root.parent().unwrap().file_name().unwrap(), "Wenyi Desktop");
     }
 
     #[test]

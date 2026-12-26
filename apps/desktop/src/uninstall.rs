@@ -18,10 +18,10 @@ pub fn run(selection: &std::ffi::OsStr) -> i32 {
         Some("both") => (true, true),
         _ => return 2,
     };
-    let Some(local) = paths::local_app_data() else {
+    let Some(root) = paths::default_workspace().ok() else {
         return 3;
     };
-    match cleanup(&local.join("Wenyi/Desktop"), settings, projects) {
+    match cleanup(&root, settings, projects) {
         Ok(()) => 0,
         Err(Error::Admission) => 3,
         Err(Error::Removal) => 4,

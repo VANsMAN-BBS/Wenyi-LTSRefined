@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from collections.abc import Iterable, Mapping
 from contextlib import contextmanager
 from dataclasses import asdict, replace
@@ -15,11 +16,14 @@ from .base import LLMClient, Messages
 from .configuration import LLMConfig
 from .credentials import CredentialRedactor, validate_credential
 from .errors import describe_provider_failure
-from .limits import RequestLimits
+from .limits import LeaseLostError, RequestLimits
 from .operations import require_operation
+from .policy import resolve_request_policy
 from .registry import provider_spec
 from .retrying import is_retryable_provider_error, safe_provider_error
 from .routing import ResolvedRoute, model_route, operation_route, resolve_routes
+from .scheduler import SharedRequestScheduler
+from .tracing import RequestTrace
 from .transport import ProviderAdapter, RequestContext
 from .usage import UsageSample
 
@@ -34,6 +38,7 @@ class RoutedLLMClient(LLMClient):
         credentials: Mapping[str, str | None] | None = None,
         adapters: Mapping[str, ProviderAdapter] | None = None,
         custom_steps_like: str | None = None,
+        scheduler: SharedRequestScheduler | None = None,
     ) -> None:
         """Route registered operations; unregistered ones are errors unless
         ``custom_steps_like`` names the operation whose model serves a caller's own steps.
@@ -49,9 +54,56 @@ class RoutedLLMClient(LLMClient):
                 validate_credential(secret)
             self._redact = CredentialRedactor(self._credentials.values())
         self.routes = resolve_routes(self.config)
-        self.limits = RequestLimits(self.config)
+        self.scheduler = scheduler
+        self.limits = RequestLimits(self.config, scheduler=scheduler)
         self._adapters: dict[str, ProviderAdapter] = dict(adapters or {})
         self._adapter_lock = Lock()
+        if self.scheduler is not None:
+            self.scheduler.add_lease_lost_listener(self._lease_lost)
+
+    def _lease_lost(self, _lost: tuple[str, ...]) -> None:
+        """Abort active requests promptly once this client's lease is no longer valid."""
+        self.limits.cancel()
+        with self._adapter_lock:
+            adapters = list(self._adapters.values())
+        for adapter in adapters:
+            close = getattr(adapter, "close", None)
+            if callable(close):
+                try:
+                    close()
+                except Exception:
+                    pass
+
+    @contextmanager
+    def task_scope(self, category: str):
+        """Reserve one task-category slot shared across projects/processes."""
+        if self.scheduler is None:
+            yield
+            return
+        policy = resolve_request_policy(self.config.request_policy)
+        limits = {
+            "translation": policy.translation_tasks,
+            "review": policy.review_tasks,
+            "autofix": policy.autofix_tasks,
+        }
+        limit = limits.get(category, policy.translation_tasks)
+        lease = self.scheduler.acquire_task(
+            category,
+            limit,
+            emit=self._emit_event,
+            should_cancel=self.limits.cancelled.is_set,
+        )
+        try:
+            yield
+        except BaseException:
+            raise
+        else:
+            if not self.scheduler.task_lease_valid(lease):
+                raise LeaseLostError(
+                    "Task lease was lost before completion; resume from saved progress"
+                )
+        finally:
+            self.scheduler.release_task(lease)
 
     def _log_event_sink_error(self, event: str) -> None:
         if self._redact is None:
@@ -88,6 +140,25 @@ class RoutedLLMClient(LLMClient):
 
     def cancel(self) -> None:
         self.limits.cancel()
+
+    def close(self) -> None:
+        """Close pooled provider clients and release any held scheduler leases."""
+        # Closing a client aborts in-flight work; a late response must not look successful.
+        self.cancel()
+        if self.scheduler is not None:
+            self.scheduler.remove_lease_lost_listener(self._lease_lost)
+        with self._adapter_lock:
+            adapters = list(self._adapters.values())
+            self._adapters.clear()
+        for adapter in adapters:
+            close = getattr(adapter, "close", None)
+            if callable(close):
+                try:
+                    close()
+                except Exception:
+                    pass
+        if self.scheduler is not None:
+            self.scheduler.close()
 
     def model_names(self) -> dict[str, str]:
         """Return the ``connection/model`` behind each identity in the usage summary."""
@@ -188,6 +259,9 @@ class RoutedLLMClient(LLMClient):
         attempt_number = 0
         for position, route in enumerate(routes):
             self.limits.check()
+            policy = resolve_request_policy(
+                self.config.request_policy, self.config.providers[route.provider]
+            )
             metadata = {
                 "call_id": call_id,
                 "operation": operation,
@@ -201,6 +275,7 @@ class RoutedLLMClient(LLMClient):
                 "adapter_protocol": (
                     provider_spec(route.provider_kind).adapter_type().protocol_version
                 ),
+                **getattr(self, "_trace_context", {}),
             }
 
             def emit(event: str, **payload) -> None:
@@ -214,10 +289,13 @@ class RoutedLLMClient(LLMClient):
 
             emit("llm_request_scheduled")
             active_reservation = None
+            active_trace: RequestTrace | None = None
 
             def record(sample: UsageSample | None) -> None:
                 if sample is not None and active_reservation is not None:
                     active_reservation.actual_tokens = sample.total_tokens
+                if active_trace is not None:
+                    active_trace.mark_usage(sample)
                 self.usage.record(
                     "direct",  # Schema v3 ledgers retain the historical attribution bucket.
                     sample,
@@ -234,30 +312,99 @@ class RoutedLLMClient(LLMClient):
 
             @contextmanager
             def attempt_scope():
-                nonlocal active_reservation, attempt_number
+                nonlocal active_reservation, active_trace, attempt_number
+                self.limits.check()
                 self._validate_token_reservation(route)
                 payload = len(json.dumps(messages, ensure_ascii=False).encode("utf-8"))
                 divisor = self.config.budget.token_estimate_divisor
                 estimate = int(payload / divisor) + 256 + (route.max_output_tokens or 0)
-                with self.limits.attempt(route.provider, estimate, emit) as reservation:
+                started_wait = time.monotonic()
+                attempt_number += 1
+                attempt_number_now = attempt_number
+                request_id = f"{call_id}.{attempt_number_now}.{uuid4().hex[:8]}"
+                attempt_id = uuid4().hex
+                trace = RequestTrace(
+                    request_id=request_id,
+                    attempt_id=attempt_id,
+                    call_id=call_id,
+                    operation=operation,
+                    profile=route.profile,
+                    connection=route.provider,
+                    provider=route.provider_kind,
+                    model=route.model,
+                    attempt_number=attempt_number_now,
+                    streaming=policy.stream,
+                    policy=policy,
+                )
+                attempt_error: BaseException | None = None
+                context.policy = policy
+                context.request_id = request_id
+                context.attempt_id = attempt_id
+                context.trace = trace
+                with self.limits.attempt(
+                    route.provider, estimate, emit, model=route.model
+                ) as reservation:
+                    trace.mark_permit_acquired()
+                    trace.mark_queue_wait(time.monotonic() - started_wait)
                     active_reservation = reservation
-                    attempt_number += 1
-                    emit("llm_request_started", estimated_tokens=estimate)
+                    active_trace = trace
+                    emit(
+                        "llm_request_started",
+                        estimated_tokens=estimate,
+                        request_id=request_id,
+                        attempt_id=attempt_id,
+                        streaming=policy.stream,
+                        stream_source=policy.stream_source,
+                    )
+                    outcome = "error"
                     try:
                         yield
+                        stop = self.limits.stop_error()
+                        if stop is not None:
+                            raise stop
+                        if (
+                            self.scheduler is not None
+                            and reservation.lease_id is not None
+                            and not self.scheduler.request_lease_valid(reservation.lease_id)
+                        ):
+                            raise LeaseLostError(
+                                "Provider request lease was lost before completion; resume from saved progress"
+                            )
+                        outcome = "success"
+                    except BaseException as error:
+                        attempt_error = error
+                        raise
                     finally:
                         active_reservation = None
+                        active_trace = None
+                        if attempt_error is not None:
+                            failure = describe_provider_failure(attempt_error)
+                            trace.error_class = failure.error_class
+                            trace.error_category = failure.category
+                            trace.error_type = type(attempt_error).__name__
+                            trace.timeout_phase = failure.timeout_phase
+                            trace.truncated = failure.error_class == "truncated_response"
+                            trace.retryable = is_retryable_provider_error(
+                                attempt_error, operation=operation, policy=policy.retry
+                            )
+                            trace.finish(outcome="error", persisted=False)
+                        else:
+                            trace.finish(outcome="success", persisted=outcome == "success")
+                        emit("llm_request_trace", **trace.log_fields())
 
             context = RequestContext(
-                operation,
-                route.profile,
-                route.max_output_tokens,
-                emit,
-                record,
-                attempt_scope,
-                self.limits.wait_for_retry,
-                self._redact,
-                self.limits.cancelled.is_set,
+                operation=operation,
+                profile=route.profile,
+                max_tokens=route.max_output_tokens,
+                emit=emit,
+                record_usage=record,
+                attempt_scope=attempt_scope,
+                sleep=self.limits.wait_for_retry,
+                redact_diagnostic=self._redact,
+                should_cancel=self.limits.should_stop,
+                stop_error=self.limits.stop_error,
+                remaining_task_seconds=self.limits.remaining_seconds,
+                policy=policy,
             )
             safe_error = None
             try:
@@ -268,13 +415,16 @@ class RoutedLLMClient(LLMClient):
                     context=context,
                 )
             except Exception as error:
+                stop = self.limits.stop_error()
+                if stop is not None:
+                    raise stop from None
                 emit(
                     "llm_request_failed",
                     error_type=type(error).__name__,
                     **describe_provider_failure(error).log_fields(),
                 )
                 if position == len(routes) - 1 or not is_retryable_provider_error(
-                    error, operation=operation
+                    error, operation=operation, policy=policy.retry
                 ):
                     if self._credentials is None:
                         raise

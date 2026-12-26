@@ -92,15 +92,30 @@ def run_operation(
         parse_source(pid, storage, config, progress, services)
     client = services.build_client(config)
     bind_client(client)
-    with client.interrupt_scope():
-        from wenyi_core.llm.operations import configured_operations
+    try:
+        with client.interrupt_scope():
+            from wenyi_core.llm.operations import configured_operations
 
-        if request.params.get("autofix") is not None:
-            config.pipeline.review_autofix = request.params["autofix"]
-        client.validate_credentials(
-            configured_operations(
-                config,
-                "review" if kind == "review" else "prepare" if kind == "prepare" else "translate",
+            if request.params.get("autofix") is not None:
+                config.pipeline.review_autofix = request.params["autofix"]
+            client.validate_credentials(
+                configured_operations(
+                    config,
+                    "review"
+                    if kind == "review"
+                    else "prepare"
+                    if kind == "prepare"
+                    else "translate",
+                )
             )
-        )
-        return book_operation(request, storage, config, client, progress, services)
+            category = (
+                "autofix"
+                if kind == "review" and request.params.get("autofix") is True
+                else "review"
+                if kind == "review"
+                else "translation"
+            )
+            with client.task_scope(category):
+                return book_operation(request, storage, config, client, progress, services)
+    finally:
+        client.close()

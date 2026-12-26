@@ -1,6 +1,6 @@
 # Wenyi Core
 
-EPUB translation engine used by Wenyi Desktop. It provides EPUB ingestion and export,
+EPUB translation engine used by Wenyi Personal. It provides EPUB ingestion and export,
 terminology management, contextual translation, polishing, whole-book review, Review
 Autofix, resumable SQLite state, and the native Rust EPUB helpers.
 

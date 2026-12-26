@@ -13,6 +13,7 @@ from .configuration import LLMConfig, ModelConfig, ProviderConfig
 from .credentials import validate_credential
 from .errors import describe_provider_failure
 from .operations import require_operation
+from .policy import RequestPolicyConfig, resolve_request_policy
 from .registry import provider_spec
 from .retrying import EmptyResponseError, TruncatedResponseError
 from .routing import ResolvedRoute, model_route, resolve_model, resolve_routes
@@ -125,7 +126,12 @@ def probe_draft_connection(
         )
         for model_name, model in models.items()
     ]
-    return _probe_all(targets, credentials=credentials, timeout=timeout)
+    return _probe_all(
+        targets,
+        credentials=credentials,
+        timeout=timeout,
+        request_policy=RequestPolicyConfig(),
+    )
 
 
 def _probe_profiles(
@@ -140,7 +146,12 @@ def _probe_profiles(
         operation = operations[0] if operations else _DEFAULT_PROBE_OPERATION
         route = model_route(config, operation, profile, origin="probe")
         prepared.append((route, config.providers[route.provider], operations))
-    return _probe_all(prepared, credentials=credentials, timeout=timeout)
+    return _probe_all(
+        prepared,
+        credentials=credentials,
+        timeout=timeout,
+        request_policy=config.request_policy,
+    )
 
 
 def _probe_all(
@@ -148,6 +159,7 @@ def _probe_all(
     *,
     credentials: Mapping[str, str | None] | None,
     timeout: float,
+    request_policy: RequestPolicyConfig,
 ) -> list[ProbeResult]:
     """Send one minimal, non-retried request per profile; results keep the input order.
 
@@ -165,7 +177,12 @@ def _probe_all(
         # map() yields in submission order, so completion order never reorders results.
         return list(
             pool.map(
-                lambda item: _probe(*item, credentials=credentials, timeout=timeout),
+                lambda item: _probe(
+                    *item,
+                    credentials=credentials,
+                    timeout=timeout,
+                    request_policy=request_policy,
+                ),
                 targets,
             )
         )
@@ -178,12 +195,14 @@ def _probe(
     *,
     credentials: Mapping[str, str | None] | None,
     timeout: float,
+    request_policy: RequestPolicyConfig,
 ) -> ProbeResult:
     adapter_type = provider_spec(route.provider_kind).adapter_type()
     request_model = route.request_model()
+    policy = resolve_request_policy(request_policy, connection)
     # Probe settings replace workflow retries and long generation timeouts for this call only.
     probe_config = connection.model_copy(
-        update={"max_retries": 0, "timeout": min(timeout, connection.timeout)}
+        update={"max_retries": 0, "timeout": min(timeout, policy.total_request_seconds)}
     )
     adapter = (
         adapter_type(probe_config)
@@ -219,6 +238,7 @@ def _probe(
         emit=lambda event, **data: None,
         record_usage=lambda sample: None,
         attempt_scope=nullcontext,
+        policy=resolve_request_policy(request_policy, probe_config),
     )
     started = time.monotonic()
     try:

@@ -6,13 +6,13 @@
 pnpm desktop:build --bundles nsis
 ```
 
-`scripts/dev/desktop.mjs` 从 Git/hatch-vcs 解析版本，构建前端，在隔离的临时 `uv` 环境中运行 `scripts/dev/desktop_sidecar.py`，验证 sidecar 包与协议冒烟测试，然后调用 Tauri CLI。由于 `apps/desktop/tauri.bundle.conf.json` 启用了 `useLocalToolsDir`，Tauri 会将 NSIS 缓存到 `target/.tauri`。
+`scripts/dev/desktop.mjs` 从标签/Git/hatch-vcs 解析版本，构建前端，在隔离的临时 `uv` 环境中运行 `scripts/dev/desktop_sidecar.py`，验证 sidecar 包与协议冒烟测试，然后调用 Tauri CLI。安装程序构建会拒绝脏工作树或没有精确标签的提交，避免同一版本标识对应不同源码。Tauri 会将 NSIS 缓存到 `target/.tauri`，因为 `apps/desktop/tauri.bundle.conf.json` 启用了 `useLocalToolsDir`。
 
 输出：
 
 ```text
 target/release/wenyi-desktop.exe
-target/release/bundle/nsis/Wenyi Desktop_<version>_x64-setup.exe
+target/release/bundle/nsis/Wenyi Personal_<version>_x64-setup.exe
 apps/desktop/sidecar/wenyi-engine/   (暂存的 sidecar 资源；构建产物)
 ```
 

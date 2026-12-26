@@ -54,9 +54,12 @@ class CredentialStatus(BaseModel):
 @router.get("", response_model=dict[str, CredentialStatus])
 def statuses() -> dict:
     store = credential_store()
-    with registry_guard() as conn:
-        providers = load_settings(connection=conn).config.llm.providers
-        records = store._records(conn)
+    try:
+        with registry_guard() as conn:
+            providers = load_settings(connection=conn).config.llm.providers
+            records = store._records(conn)
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from None
     return {
         name: store.status(name, provider, record=records.get(name, {}))
         for name, provider in providers.items()
@@ -71,8 +74,11 @@ class CredentialSecret(BaseModel):
 def reveal(connection: str, response: Response) -> dict:
     """Return the manually saved key so the local owner can view it; never environment values."""
     store = credential_store()
-    with registry_guard() as conn:
-        provider = load_settings(connection=conn).config.llm.providers.get(connection)
+    try:
+        with registry_guard() as conn:
+            provider = load_settings(connection=conn).config.llm.providers.get(connection)
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from None
     if provider is None:
         raise HTTPException(404, "Unknown connection")
     response.headers["Cache-Control"] = "no-store"
@@ -101,12 +107,15 @@ async def update(connection: str, request: Request) -> dict:
 def save_credential(connection: str, body: CredentialInput) -> dict:
     """Vault access may prompt the OS; never block the API event loop."""
     store = credential_store()
-    with registry_guard() as conn:
-        initial = load_settings(connection=conn)
-        provider = initial.config.llm.providers.get(connection)
-        if provider is None:
-            raise HTTPException(404, "Save this connection before configuring credentials")
-        previous = store._records(conn).get(connection, {})
+    try:
+        with registry_guard() as conn:
+            initial = load_settings(connection=conn)
+            provider = initial.config.llm.providers.get(connection)
+            if provider is None:
+                raise HTTPException(404, "Save this connection before configuring credentials")
+            previous = store._records(conn).get(connection, {})
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from None
     change = None
     try:
         change = store.prepare(

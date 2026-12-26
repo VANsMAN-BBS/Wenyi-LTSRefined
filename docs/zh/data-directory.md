@@ -1,6 +1,6 @@
 # 数据目录与安全
 
-Wenyi Desktop 数据根目录包含：
+Wenyi Personal 数据根目录包含：
 
 | 路径 | 用途 |
 | --- | --- |
@@ -12,7 +12,9 @@ Wenyi Desktop 数据根目录包含：
 | `locks/` 与项目目录 | OS 写入锁与诊断持有者文件 |
 | runtime/log 目录 | 本地日志与恢复元数据 |
 
-默认数据根目录为 `%LOCALAPPDATA%\Wenyi\Desktop`。传入 `--data-dir <folder>` 可使用其他位置。程序安装目录与数据根目录相互独立。
+默认数据根目录为 `%LOCALAPPDATA%\WenyiPersonal\Desktop`。传入 `--data-dir <folder>` 可使用其他位置。程序安装目录与数据根目录相互独立。
+
+该数据根目录与上游 Wenyi 的 `%LOCALAPPDATA%\Wenyi\Desktop` 目录相互独立；两个产品不共享目录库、项目、凭据或锁。
 
 ## 安全不变量
 

@@ -193,13 +193,14 @@ def test_openrouter_lists_through_the_endpoint_that_checks_the_key(
         )
 
     real = openai.OpenAI
-    monkeypatch.setattr(
-        openai,
-        "OpenAI",
-        lambda **options: real(
-            **options, http_client=httpx2.Client(transport=httpx2.MockTransport(respond))
-        ),
-    )
+
+    def create(**options):
+        client = options.pop("http_client", None)
+        if client is not None:
+            client.close()
+        return real(**options, http_client=httpx2.Client(transport=httpx2.MockTransport(respond)))
+
+    monkeypatch.setattr(openai, "OpenAI", create)
     result = list_connection_models(
         ProviderConfig(kind="openrouter"), credential=SECRET, use_credential=True
     )

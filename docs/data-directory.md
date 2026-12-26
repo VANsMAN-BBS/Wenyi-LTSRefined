@@ -1,6 +1,6 @@
 # Data directories and safety
 
-A Wenyi Desktop data root contains:
+A Wenyi Personal data root contains:
 
 | Path | Purpose |
 | --- | --- |
@@ -12,8 +12,11 @@ A Wenyi Desktop data root contains:
 | `locks/` and project folders | OS writer locks and diagnostic owner files |
 | runtime/log folders | Local logs and recovery metadata |
 
-The default data root is `%LOCALAPPDATA%\Wenyi\Desktop`. Pass `--data-dir <folder>` to use another
+The default data root is `%LOCALAPPDATA%\WenyiPersonal\Desktop`. Pass `--data-dir <folder>` to use another
 root. The program installation directory and the data root are independent.
+
+The data root is separate from upstream Wenyi's `%LOCALAPPDATA%\Wenyi\Desktop` directory; the two
+products do not share catalogs, projects, credentials or locks.
 
 ## Safety invariants
 

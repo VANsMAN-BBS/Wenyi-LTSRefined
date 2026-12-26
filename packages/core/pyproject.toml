@@ -1,7 +1,7 @@
 [project]
 name = "wenyi-core"
 dynamic = ["version"]
-description = "EPUB translation engine and native markup helpers for Wenyi Desktop."
+description = "EPUB translation engine and native markup helpers for Wenyi Personal."
 readme = "README.md"
 license = "GPL-3.0-only"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]

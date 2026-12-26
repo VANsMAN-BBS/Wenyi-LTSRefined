@@ -1,8 +1,12 @@
 # Upgrading and uninstalling
 
+Wenyi Personal has its own installation identity and default data root
+(`%LOCALAPPDATA%\WenyiPersonal\Desktop`). An existing upstream Wenyi / Wenyi Desktop install or
+data root is left untouched and is not imported or migrated automatically.
+
 ## Upgrading
 
-There is no automatic update service in Wenyi Desktop. To upgrade, close the app and run the
+There is no automatic update service in Wenyi Personal. To upgrade, close the app and run the
 newest Windows x64 installer. Installing over the same program folder upgrades the program files.
 
 User data is stored outside the program folder. A manual upgrade or reinstall over the program

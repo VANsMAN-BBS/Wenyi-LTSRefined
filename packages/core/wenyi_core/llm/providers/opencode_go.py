@@ -72,15 +72,8 @@ class OpenCodeGoClient(OpenAICompatibleBaseClient[OpenCodeGoOptions]):
         """Create the SDK client with OpenCode Go identity headers only for this provider."""
         with self._client_lock:
             if self._client is None:
-                from openai import OpenAI
-
                 self.validate_credentials()
-                api_key = self.api_key()
-                self._client = OpenAI(
-                    api_key=api_key or "no-key",
-                    base_url=self.base_url,
-                    timeout=self.cfg.timeout,
-                    max_retries=0,
+                self._client = self.make_openai_client(
                     default_headers={
                         "User-Agent": USER_AGENT,
                         "x-opencode-session": self._session_id,

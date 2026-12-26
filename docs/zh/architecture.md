@@ -1,6 +1,6 @@
 # 架构
 
-Wenyi Desktop 是自包含的 Windows 桌面应用。Tauri 壳在私有回环端口启动内置 Python sidecar，并管理其生命周期。WebView 前端通过该本地 HTTP API 与原生 IPC 命令与 sidecar 通信，不需要外部守护进程。
+Wenyi Personal 是自包含的 Windows 桌面应用。Tauri 壳在私有回环端口启动内置 Python sidecar，并管理其生命周期。WebView 前端通过该本地 HTTP API 与原生 IPC 命令与 sidecar 通信，不需要外部守护进程。
 
 ```text
 apps/desktop/frontend  ──HTTP/IPC──>  apps/desktop/src (Tauri/Rust)

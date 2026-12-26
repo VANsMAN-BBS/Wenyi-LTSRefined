@@ -62,6 +62,7 @@ jobs:
 
   package:
     needs: verify
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
     permissions:
       contents: write
@@ -99,7 +100,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: wenyi-desktop-windows-x64
-          path: release-assets/*.exe
+          path: |
+            release-assets/*.exe
+            release-assets/SHA256SUMS.txt
       - name: Publish tagged release
         if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
@@ -108,9 +111,18 @@ jobs:
         run: |
           $tag = "${{ github.ref_name }}"
           $assets = @(Get-ChildItem release-assets/*.exe | ForEach-Object FullName)
-          $checksum = gh release view $tag --json isDraft --jq .isDraft 2>$null
+          $checksum = "release-assets/SHA256SUMS.txt"
+          $existing = gh release view $tag --json isDraft --jq .isDraft 2>$null
           if ($LASTEXITCODE -ne 0) {
-            gh release create $tag @assets release-assets/SHA256SUMS.txt --title "Wenyi Desktop $tag" --generate-notes
+            $arguments = @($tag) + $assets + @($checksum) + @("--title", "Wenyi Desktop $tag", "--generate-notes")
+            if ($tag -match '-') { $arguments += "--prerelease" }
+            gh release create @arguments
           } else {
-            gh release upload $tag @assets release-assets/SHA256SUMS.txt --clobber
+            $published = @(gh release view $tag --json assets --jq '.assets[].name' 2>$null)
+            $planned = @($assets + @($checksum) | ForEach-Object { Split-Path $_ -Leaf })
+            if (@($published | Where-Object { $planned -contains $_ }).Count -gt 0) {
+              Write-Error "Release assets for $tag already exist; refusing to overwrite published binaries."
+              exit 1
+            }
+            gh release upload $tag @assets $checksum
           }
